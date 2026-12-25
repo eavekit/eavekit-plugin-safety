@@ -1,34 +1,34 @@
 import pytest
 from eavekit import Refuse, check
 
-from eavekit_example import service
+from eavekit_safety import service
 
 
 def test_write_and_read(lab):
-    me = lab.client("example:edit")
-    assert me.post("/example", json={"text": "一"}).status_code == 200
-    assert [r["text"] for r in me.get("/example").json()["rows"]] == ["一"]
+    me = lab.client("safety:edit")
+    assert me.post("/safety", json={"text": "一"}).status_code == 200
+    assert [r["text"] for r in me.get("/safety").json()["rows"]] == ["一"]
 
 
-@pytest.mark.parametrize("who,read,write", [(None, 401, 401), ("", 200, 403), ("example:edit", 200, 200)])
+@pytest.mark.parametrize("who,read,write", [(None, 401, 401), ("", 200, 403), ("safety:edit", 200, 200)])
 def test_who_may(lab, who, read, write):
-    assert lab.client(who).get("/example").status_code == read
-    assert lab.client(who).post("/example", json={"text": "x"}).status_code == write
+    assert lab.client(who).get("/safety").status_code == read
+    assert lab.client(who).post("/safety", json={"text": "x"}).status_code == write
 
 
 def test_full(lab):
-    lab.site.stored["example_max"] = 1
-    me = lab.client("example:edit")
-    me.post("/example", json={"text": "一"})
-    got = me.post("/example", json={"text": "二"})
+    lab.site.stored["safety_max"] = 1
+    me = lab.client("safety:edit")
+    me.post("/safety", json={"text": "一"})
+    got = me.post("/safety", json={"text": "二"})
     assert got.status_code == 409 and "最多 1 条" in got.json()["detail"]
 
 
 def test_too_long_is_refused(lab):
     """不悄悄截断。别的插件直接调函数也一样。"""
-    me = lab.client("example:edit")
-    assert me.post("/example", json={"text": "长" * 200}).status_code == 200
-    assert {me.post("/example", json={"text": t}).status_code for t in ("", "长" * 201)} == {422}
+    me = lab.client("safety:edit")
+    assert me.post("/safety", json={"text": "长" * 200}).status_code == 200
+    assert {me.post("/safety", json={"text": t}).status_code for t in ("", "长" * 201)} == {422}
     with lab.site.session() as db, pytest.raises(Refuse, match="200"):
         service.add(db, 1, "长" * 201, 9)
 

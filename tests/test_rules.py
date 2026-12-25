@@ -7,7 +7,7 @@ from pathlib import Path
 
 from eavekit import Kit, check
 
-from eavekit_example import Example
+from eavekit_safety import Safety
 
 ROOT = Path(__file__).parent.parent
 
@@ -17,21 +17,21 @@ def test_easy_to_maintain(lab):
 
 
 def test_same_version_everywhere():
-    here = Example.version
+    here = Safety.version
     assert tomllib.loads((ROOT / "pyproject.toml").read_text("utf-8"))["project"]["version"] == f"{here}+eave"
     assert json.loads((ROOT / "web/package.json").read_text("utf-8"))["version"] == here
-    assert f"protocol: '{Example.protocol}'" in (ROOT / "web/index.js").read_text("utf-8")
+    assert f"protocol: '{Safety.protocol}'" in (ROOT / "web/index.js").read_text("utf-8")
 
 
 def test_can_be_made_without_arguments():
     """以后要能在后台安装，创建时不能要参数。站点非传不可的，删掉这条，并在说明里写清楚。"""
-    assert Example().name == "example"
+    assert Safety().name == "safety"
 
 
 def test_can_be_found():
     """后台安装靠安装包里的入口点找到插件类。"""
-    here = [e for e in entry_points(group="eavekit.plugins") if e.name == Example.name]
-    assert [e.load() for e in here] == [Example]
+    here = [e for e in entry_points(group="eavekit.plugins") if e.name == Safety.name]
+    assert [e.load() for e in here] == [Safety]
 
 
 def test_upgrade_twice_and_stop_twice(lab):
@@ -39,4 +39,4 @@ def test_upgrade_twice_and_stop_twice(lab):
     lab.kit.check()
     lab.kit.stop()
     lab.kit.start()
-    assert Kit(lab.site, [Example()]).pending() == []
+    assert Kit(lab.site, [Safety()]).pending() == []
