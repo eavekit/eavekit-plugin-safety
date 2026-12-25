@@ -1,14 +1,14 @@
 // 现成的安全防护页，在后台安装时由插件管理加载。站点也可以不用它，照 index.js 自己写
 import { h, reactive } from 'vue'
-import { definePlugin } from 'eavekit-web'
 import { createSafety, safetyPlugin } from './index.js'
-import { ago, page, stamp } from './parts.js'
+import { ago, inZone, page, stamp } from './parts.js'
 
 const OWN = { 'ban.add': l => `${l.detail.enforced ? '封了' : '记下'}一个来源：${l.detail.reason}`, 'ban.lift': () => '解除了一条封禁' }
 const plain = v => typeof v === 'object' ? JSON.stringify(v) : String(v)
 
 /** says 是 { 动作: 记录 => 一句话 }，把别的插件记下的动作说成人话。没有的就照原样显示 */
 export const createPage = (host, { says = {} } = {}) => {
+  inZone(host)
   const safety = createSafety(host, { reactive }), { s } = safety
   // 用到时才找，后装的插件写进 says 的也算数
   const line = l => { const say = [says, OWN].find(w => Object.hasOwn(w, l.action))?.[l.action](l); return say ? [say] : [[l.action, l.target].filter(Boolean).join(' '), Object.entries(l.detail || {}).map(([k, v]) => k === 'text' ? plain(v) : `${k}：${plain(v)}`).join('，')] }
@@ -43,10 +43,9 @@ export const createWatch = host => {
   })
 }
 
-export default (host, options) => definePlugin({
-  ...safetyPlugin({ menus: [{ path: '/safety', title: '安全防护', component: createPage(host, options) }] }),
+export default (host, options) => safetyPlugin({
   blocks: [
-    { id: 'all', path: '/safety', fits: ['page', 'settings'], perm: 'safety:read' },
+    { id: 'all', path: '/safety', title: '安全防护', component: createPage(host, options), fits: ['page', 'settings'], perm: 'safety:read' },
     // 站点没给存设置的办法，就没有这一块
     ...host.saveSetting ? [{ id: 'watch', title: '可疑的来源', component: createWatch(host), fits: ['settings', 'side', 'home'], at: ['settings'], perm: 'safety:read' }] : []
   ]

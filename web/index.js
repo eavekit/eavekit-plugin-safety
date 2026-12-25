@@ -1,5 +1,7 @@
 // 安全防护的前端：看操作记录和封禁，解除封禁。只有逻辑，页面由站点写
-export const safetyPlugin = ({ menus = [] } = {}) => ({ name: 'safety', protocol: '0.1', requires: [], menus })
+import { definePlugin } from 'eavekit-web'
+
+export const safetyPlugin = ({ blocks = [] } = {}) => definePlugin({ name: 'safety', protocol: '0.1', blocks })
 
 const PAGE = 50 // 后端一次给这么多条
 
