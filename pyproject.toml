@@ -1,7 +1,7 @@
 [project]
 name = "eavekit-safety"
-version = "0.1.3+eave"  # 发版改这里、插件类里的 version、web/package.json 和升级记录，测试会核对四处一样
-description = "加密和指纹、限频和封禁、改不了的操作记录"
+version = "0.1.4+eave"  # 发版改这里、插件类里的 version、web/package.json 和升级记录，测试会核对四处一样
+description = "加密、限频、封禁，和一份改不了的操作记录，别的插件都靠它"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = ["eavekit>=0.1.10,<0.2", "sunlatch>=1.0,<2", "cryptography>=42"]

@@ -23,8 +23,9 @@ class Safety(Plugin):
 
     name = "safety"
     title = "安全防护"
+    tags = ("安全", "后台")
     protocol = "0.1"
-    version = "0.1.3"
+    version = "0.1.4"
     project = "eavekit/eavekit-plugin-safety"
     essential = True
     metadata = store.meta
