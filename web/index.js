@@ -5,8 +5,8 @@ const PAGE = 50 // 后端一次给这么多条
 
 /** 用 Vue 的站点把 reactive 传进来，s 变了页面就跟着变 */
 export const createSafety = ({ api }, { reactive = x => x } = {}) => {
-  const s = reactive({ bans: [], today: {}, log: null, more: false })
-  const loadBans = async () => { const got = await api.get('/safety/bans'); s.bans = got.items; s.today = got.today }
+  const s = reactive({ bans: [], today: {}, enforce: false, log: null, more: false })
+  const loadBans = async () => { const got = await api.get('/safety/bans'); s.bans = got.items; s.today = got.today; s.enforce = got.enforce }
   const loadLog = async () => { s.log = (await api.get('/safety/log')).items; s.more = s.log.length === PAGE }
   return {
     s, loadBans, loadLog,

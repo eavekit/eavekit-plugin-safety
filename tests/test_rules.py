@@ -2,6 +2,7 @@
 
 import ast
 import json
+import re
 import tomllib
 from importlib.metadata import entry_points
 from pathlib import Path
@@ -32,6 +33,19 @@ def test_no_start_without_a_key(tmp_path):
     for key in ("", "太短", "k" * 40, KEY[:-4], b"short", lambda: ""):
         with pytest.raises(KitError, match="主密钥"), testing.lab(tmp_path, Safety(key)):
             pass
+
+
+def test_web_package_has_every_file():
+    """源码里跑测试发现不了漏掉的：用到的每个文件都要写进 files，不然装上后打不了包。页面只能引用站点给的两个包。"""
+    told, used = json.loads((ROOT / "web/package.json").read_text("utf-8")), set()
+    todo = [x.removeprefix("./") for x in told["exports"].values()]
+    while todo:
+        if (name := todo.pop()) not in used:
+            used.add(name)
+            code = (ROOT / "web" / name).read_text("utf-8")
+            todo += re.findall(r"""['"]\./([^'"]+)['"]""", code)
+            assert set(re.findall(r"""from ['"]([^.'"][^'"]*)['"]""", code)) <= {"vue", "eavekit-web"}
+    assert used == set(told["files"]) and "page.js" in used
 
 
 def test_says_what_it_needs():

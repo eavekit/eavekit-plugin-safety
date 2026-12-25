@@ -59,6 +59,8 @@ Safety(old_key.encode(), prefix="sunpane", actor=lambda user: "owner")
 
 不要它：先看有没有别的插件需要 `vault` 或 `safety`，没有再从清单里去掉，重启。
 
+页面用现成的：`import safety from 'eavekit-safety-web/page.js'`，把 `safety(host)` 放进 `createKit` 的 `plugins`。装了插件管理的站点，在后台装上就有。用 `createPage(host, { says })` 自己放页面时，`says` 写成 `{ 动作: 记录 => 一句话 }`，操作记录就显示这句话，没写的照原样显示。
+
 ## 依赖
 
 不需要别的插件。用到 SunLatch 的限频，安装包在 `vendor/`。
@@ -94,7 +96,7 @@ Safety(old_key.encode(), prefix="sunpane", actor=lambda user: "owner")
 | 接口 | 谁能调 | 做什么 |
 |---|---|---|
 | `GET /safety/log` | `safety:read` | 操作记录，新的在前，一次 50 条，`before` 写最后一条的编号往前翻 |
-| `GET /safety/bans` | `safety:read` | 还封着的，和最近一天各种可疑行为的次数。来源只给指纹的前 6 位 |
+| `GET /safety/bans` | `safety:read` | 还封着的，和最近一天各种可疑行为的次数。来源只给指纹的前 6 位。`enforce` 是现在真封还是只记录 |
 | `POST /safety/bans/{ban}/lift` | `safety:lift` | 解除一条 |
 
 ## 数据表
@@ -117,6 +119,10 @@ Safety(old_key.encode(), prefix="sunpane", actor=lambda user: "owner")
 去掉插件后表还在，重新装上照常用。不再要了，先备份，再删上面四张表。主密钥要留到别的插件都不需要它为止。
 
 ## 升级记录
+
+### 0.1.2
+
+后台有现成的一页：看封禁和操作记录，解除封禁。`GET /safety/bans` 多给 `enforce`。没有升级步骤，能直接退回 0.1.1。
 
 ### 0.1.1
 

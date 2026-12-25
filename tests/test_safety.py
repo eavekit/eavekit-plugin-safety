@@ -131,6 +131,7 @@ def test_lift(lab, safety):
     path = f"/safety/bans/{bid}/lift"
     assert [lab.client(who).post(path).status_code for who in (None, "", "safety:read")] == [401, 403, 403]
     me = lab.client("safety:read safety:lift")
+    assert me.get("/safety/bans").json()["enforce"] is True
     [shown] = me.get("/safety/bans").json()["items"]
     assert shown["who"] == "a" * 6 and "a" * 7 not in me.get("/safety/bans").text  # 不给整个指纹
     assert me.post(path).json() == {"ok": True} and me.post("/safety/bans/nope/lift").status_code == 404

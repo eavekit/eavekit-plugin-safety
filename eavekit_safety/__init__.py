@@ -24,7 +24,7 @@ class Safety(Plugin):
     name = "safety"
     title = "安全防护"
     protocol = "0.1"
-    version = "0.1.1"
+    version = "0.1.2"
     project = "eavekit/eavekit-plugin-safety"
     essential = True
     metadata = store.meta
@@ -83,7 +83,7 @@ class Safety(Plugin):
 
         @api.get("/bans")
         def bans(me=host.user("safety:read"), db=host.db()):
-            return {"items": self.safety.bans(db), "today": self.safety.today(db)}
+            return {"items": self.safety.bans(db), "today": self.safety.today(db), "enforce": self.safety.enforce()}
 
         @api.post("/bans/{ban}/lift")
         def lift(request: Request, ban: str = Path(pattern=r"^\w{1,32}$"), me=host.user("safety:lift"), db=host.db()):
