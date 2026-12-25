@@ -1,8 +1,17 @@
-// 安全防护的前端：只有逻辑，页面由站点写。菜单由站点传进来
+// 安全防护的前端：看操作记录和封禁，解除封禁。只有逻辑，页面由站点写
 export const safetyPlugin = ({ menus = [] } = {}) => ({ name: 'safety', protocol: '0.1', requires: [], menus })
 
-// host.api 见协议第 10 节
-export const createSafety = (host) => ({
-  list: async () => (await host.api.get('/safety')).rows,
-  add: (text) => host.api.post('/safety', { text })
-})
+const PAGE = 50 // 后端一次给这么多条
+
+/** 用 Vue 的站点把 reactive 传进来，s 变了页面就跟着变 */
+export const createSafety = ({ api }, { reactive = x => x } = {}) => {
+  const s = reactive({ bans: [], today: {}, log: null, more: false })
+  const loadBans = async () => { const got = await api.get('/safety/bans'); s.bans = got.items; s.today = got.today }
+  const loadLog = async () => { s.log = (await api.get('/safety/log')).items; s.more = s.log.length === PAGE }
+  return {
+    s, loadBans, loadLog,
+    load: () => Promise.all([loadBans(), loadLog()]),
+    async older() { const { items } = await api.get('/safety/log', { before: s.log.at(-1).id }); s.log.push(...items); s.more = items.length === PAGE },
+    async lift(id) { await api.post(`/safety/bans/${encodeURIComponent(id)}/lift`); await loadBans() }
+  }
+}

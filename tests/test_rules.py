@@ -5,7 +5,9 @@ import tomllib
 from importlib.metadata import entry_points
 from pathlib import Path
 
-from eavekit import Kit, check
+import pytest
+from conftest import KEY
+from eavekit import Kit, KitError, check, testing
 
 from eavekit_safety import Safety
 
@@ -23,9 +25,12 @@ def test_same_version_everywhere():
     assert f"protocol: '{Safety.protocol}'" in (ROOT / "web/index.js").read_text("utf-8")
 
 
-def test_can_be_made_without_arguments():
-    """以后要能在后台安装，创建时不能要参数。站点非传不可的，删掉这条，并在说明里写清楚。"""
+def test_no_start_without_a_key(tmp_path):
+    """列清单、建表不用密钥，要跑起来才要。"""
     assert Safety().name == "safety"
+    for key in ("", "太短", "k" * 40, KEY[:-4], b"short", lambda: ""):
+        with pytest.raises(KitError, match="主密钥"), testing.lab(tmp_path, Safety(key)):
+            pass
 
 
 def test_can_be_found():
@@ -39,4 +44,4 @@ def test_upgrade_twice_and_stop_twice(lab):
     lab.kit.check()
     lab.kit.stop()
     lab.kit.start()
-    assert Kit(lab.site, [Safety()]).pending() == []
+    assert Kit(lab.site, [Safety(KEY)]).pending() == []

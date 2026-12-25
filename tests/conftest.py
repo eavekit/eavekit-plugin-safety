@@ -1,11 +1,22 @@
+import base64
+
 import pytest
 from eavekit import testing
 
 from eavekit_safety import Safety
 
+KEY = base64.b64encode(b"k" * 32).decode()
+
 
 @pytest.fixture
-def lab(tmp_path):
-    """装好插件的假站点。怎么用见框架文档「怎么测一个插件」。"""
-    with testing.lab(tmp_path, Safety()) as it:
-        yield it
+def make(tmp_path):
+    """装好插件的假站点，创建插件的参数可以改。"""
+    from contextlib import ExitStack
+
+    with ExitStack() as stack:
+        yield lambda **more: stack.enter_context(testing.lab(tmp_path, Safety(**{"key": KEY} | more)))
+
+
+@pytest.fixture
+def lab(make):
+    return make()

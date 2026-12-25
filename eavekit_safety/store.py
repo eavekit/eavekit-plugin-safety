@@ -1,6 +1,54 @@
-from sqlalchemy import Column, Integer, MetaData, String, Table
+"""四张表。前三张的名字是从老站点沿用的，所以不以插件名开头。"""
 
-LONGEST = 200  # 一条最多几个字
+import time
+import uuid
+
+from sqlalchemy import JSON, BigInteger, Boolean, Column, Identity, Integer, MetaData, String, Table, text
+from sqlalchemy.dialects.postgresql import JSONB
+
+
+def now_ms() -> int:
+    return int(time.time() * 1000)
+
+
+def new_id() -> str:
+    return uuid.uuid4().hex
+
 
 meta = MetaData()
-items = Table("safety_items", meta, Column("id", Integer, primary_key=True), Column("owner", Integer, nullable=False), Column("text", String(LONGEST), nullable=False))
+number = BigInteger().with_variant(Integer, "sqlite")  # SQLite 只有 INTEGER 的主键会自己编号
+log = Table(
+    "audit_log", meta,
+    Column("id", number, Identity(), primary_key=True), Column("at", BigInteger, nullable=False, default=now_ms),
+    Column("actor", String(40), nullable=False), Column("action", String(60), nullable=False), Column("target", String(300), nullable=False),
+    Column("detail", JSON().with_variant(JSONB, "postgresql"), nullable=False),
+)
+event = Table(
+    "security_event", meta,
+    Column("id", String(32), primary_key=True, default=new_id), Column("at", BigInteger, nullable=False, index=True),
+    Column("kind", String(40), nullable=False), Column("ip_tag", String(32), nullable=False, index=True),
+)
+# enforced 为假，表示判定该封，但那时开着“只记录”
+ban = Table(
+    "ban", meta,
+    Column("id", String(32), primary_key=True, default=new_id), Column("ip_tag", String(32), nullable=False, index=True), Column("reason", String(100), nullable=False),
+    Column("enforced", Boolean, nullable=False), Column("created", BigInteger, nullable=False), Column("until", BigInteger, nullable=False),
+    Column("lifted", Boolean, nullable=False, default=False),
+)
+# 用主密钥封的一小段字，启动时试着解开，换错了密钥或 prefix 马上就知道
+proof = Table("safety_proof", meta, Column("id", Integer, primary_key=True), Column("sealed", String(300), nullable=False))
+
+
+def append_only(db) -> None:
+    """操作记录只能追加，修改和删除由数据库拒绝。老站点已经建过的，照样能再跑一遍。"""
+    if db.get_bind().dialect.name == "postgresql":
+        steps = (
+            "CREATE OR REPLACE FUNCTION audit_append_only() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'audit_log is append-only'; END $$",
+            "DROP TRIGGER IF EXISTS audit_append_only ON audit_log",
+            "CREATE TRIGGER audit_append_only BEFORE UPDATE OR DELETE OR TRUNCATE ON audit_log FOR EACH STATEMENT EXECUTE FUNCTION audit_append_only()",
+        )
+    else:
+        stop = "BEGIN SELECT RAISE(ABORT, 'audit_log is append-only'); END"
+        steps = tuple(f"CREATE TRIGGER IF NOT EXISTS audit_no_{what} BEFORE {what} ON audit_log {stop}" for what in ("update", "delete"))
+    for step in steps:
+        db.execute(text(step))
