@@ -1,5 +1,6 @@
 """每个插件都要过的，一般不用改。"""
 
+import ast
 import json
 import tomllib
 from importlib.metadata import entry_points
@@ -31,6 +32,15 @@ def test_no_start_without_a_key(tmp_path):
     for key in ("", "太短", "k" * 40, KEY[:-4], b"short", lambda: ""):
         with pytest.raises(KitError, match="主密钥"), testing.lab(tmp_path, Safety(key)):
             pass
+
+
+def test_says_what_it_needs():
+    """后台安装和打包时不运行代码就要读得到，所以这几样都得直接写成文字。"""
+    code = ast.parse((ROOT / "eavekit_safety/__init__.py").read_text("utf-8")).body
+    (body,) = [c.body for c in code if isinstance(c, ast.ClassDef) and c.name == "Safety"]
+    told = {a.targets[0].id: a.value for a in body if isinstance(a, ast.Assign)}
+    assert ast.literal_eval(told["project"]) == "eavekit/eavekit-plugin-safety"
+    assert all(ast.literal_eval(told[k]) for k in ("depends", "suggests", "essential") if k in told)
 
 
 def test_can_be_found():

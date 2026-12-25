@@ -24,7 +24,9 @@ class Safety(Plugin):
     name = "safety"
     title = "安全防护"
     protocol = "0.1"
-    version = "0.1.0"
+    version = "0.1.1"
+    project = "eavekit/eavekit-plugin-safety"
+    essential = True
     metadata = store.meta
     migrations = (Migration("append_only", store.append_only, new_site=True),)
     provides = ("vault", "safety")

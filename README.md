@@ -23,7 +23,7 @@ pip install vendor/*.whl
 mkdir -p keys && (umask 077; python -c 'import base64, secrets; print(base64.b64encode(secrets.token_bytes(32)).decode())' > keys/safety)
 ```
 
-站点配置文件里这样写。`secret:` 要框架 0.1.7 的下一版才认，现在先用下面直接传的写法：
+站点配置文件里这样写：
 
 ```toml
 [secrets]
@@ -117,6 +117,10 @@ Safety(old_key.encode(), prefix="sunpane", actor=lambda user: "owner")
 去掉插件后表还在，重新装上照常用。不再要了，先备份，再删上面四张表。主密钥要留到别的插件都不需要它为止。
 
 ## 升级记录
+
+### 0.1.1
+
+写明了自己是哪个项目，坏了时整个站点不启动，不会没有防护还照常开门。要框架 0.1.10。没有升级步骤，能直接退回 0.1.0。
 
 ### 0.1.0
 
