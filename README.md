@@ -61,6 +61,8 @@ Safety(old_key.encode(), prefix="sunpane", actor=lambda user: "owner")
 
 页面用现成的：`import safety from 'eavekit-safety-web/page.js'`，把 `safety(host)` 放进 `createKit` 的 `plugins`。装了插件管理的站点，在后台装上就有。用 `createPage(host, { says })` 自己放页面时，`says` 写成 `{ 动作: 记录 => 一句话 }`，操作记录就显示这句话，没写的照原样显示。
 
+“只记录，不真的封”的开关也能放在设置、侧边栏和首页，站点给了 `host.saveSetting(名字, 值)` 才有，要不要先验证由站点管。`says` 也能写在 `safety(host, { says })` 里。最后放哪，站点里可以调。
+
 ## 依赖
 
 不需要别的插件。用到 SunLatch 的限频，安装包在 `vendor/`。
@@ -119,6 +121,10 @@ Safety(old_key.encode(), prefix="sunpane", actor=lambda user: "owner")
 去掉插件后表还在，重新装上照常用。不再要了，先备份，再删上面四张表。主密钥要留到别的插件都不需要它为止。
 
 ## 升级记录
+
+### 0.1.3
+
+“只记录，不真的封”的开关能放在设置、侧边栏和首页，默认在设置。站点给了 `host.saveSetting` 才有。旧框架不认识这几块，照旧只有整页。没有升级步骤，能直接退回 0.1.2。
 
 ### 0.1.2
 

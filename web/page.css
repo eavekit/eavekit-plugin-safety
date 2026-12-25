@@ -24,4 +24,5 @@
 [data-plugin="safety"] .good { color: var(--good, light-dark(#1d6b3a, #8fd6a5)) }
 [data-plugin="safety"] .none { color: var(--quiet) }
 [data-plugin="safety"] :is(.wrong, .said):empty { margin: 0 }
+[data-plugin="safety"] input:is([type="checkbox"]) { width: 22px; min-height: 22px; margin: 0 8px 0 0; vertical-align: middle }
 }

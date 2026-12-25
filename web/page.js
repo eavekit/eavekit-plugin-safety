@@ -9,8 +9,9 @@ const plain = v => typeof v === 'object' ? JSON.stringify(v) : String(v)
 
 /** says 是 { 动作: 记录 => 一句话 }，把别的插件记下的动作说成人话。没有的就照原样显示 */
 export const createPage = (host, { says = {} } = {}) => {
-  const safety = createSafety(host, { reactive }), { s } = safety, words = { ...OWN, ...says }
-  const line = l => { const say = Object.hasOwn(words, l.action) && words[l.action](l); return say ? [say] : [[l.action, l.target].filter(Boolean).join(' '), Object.entries(l.detail || {}).map(([k, v]) => k === 'text' ? plain(v) : `${k}：${plain(v)}`).join('，')] }
+  const safety = createSafety(host, { reactive }), { s } = safety
+  // 用到时才找，后装的插件写进 says 的也算数
+  const line = l => { const say = [says, OWN].find(w => Object.hasOwn(w, l.action))?.[l.action](l); return say ? [say] : [[l.action, l.target].filter(Boolean).join(' '), Object.entries(l.detail || {}).map(([k, v]) => k === 'text' ? plain(v) : `${k}：${plain(v)}`).join('，')] }
   const bans = k => {
     const today = Object.entries(s.today).map(([kind, n]) => `${kind} ${n} 次`).join('，')
     return [
@@ -30,4 +31,23 @@ export const createPage = (host, { says = {} } = {}) => {
   })
 }
 
-export default host => definePlugin(safetyPlugin({ menus: [{ path: '/safety', title: '安全防护', component: createPage(host) }] }))
+/** 只记录还是真的封，一个开关。改要重新验证身份的，由站点的 saveSetting 去问 */
+export const createWatch = host => {
+  const safety = createSafety(host, { reactive }), { s } = safety
+  return page('safety', '可疑的来源', {
+    small: true, load: safety.loadBans, again: () => host.changed?.('/safety'),
+    view: k => h('label', [h('input', { type: 'checkbox', role: 'switch', checked: !s.enforce, disabled: k.s.busy, onChange: e => {
+      const box = e.target, watch = box.checked
+      k.run(async () => { try { await host.saveSetting('safety_ban', watch ? 'watch' : 'enforce') } finally { await safety.loadBans(); box.checked = !s.enforce } })
+    } }), ' 只记录，不真的封'])
+  })
+}
+
+export default (host, options) => definePlugin({
+  ...safetyPlugin({ menus: [{ path: '/safety', title: '安全防护', component: createPage(host, options) }] }),
+  blocks: [
+    { id: 'all', path: '/safety', fits: ['page', 'settings'], perm: 'safety:read' },
+    // 站点没给存设置的办法，就没有这一块
+    ...host.saveSetting ? [{ id: 'watch', title: '可疑的来源', component: createWatch(host), fits: ['settings', 'side', 'home'], at: ['settings'], perm: 'safety:read' }] : []
+  ]
+})
