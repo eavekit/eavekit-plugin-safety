@@ -3,8 +3,10 @@
 import time
 import uuid
 
+from eavekit import sql
 from sqlalchemy import JSON, BigInteger, Boolean, Column, Identity, Integer, MetaData, String, Table, text
 from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.exc import DBAPIError
 
 
 def now_ms() -> int:
@@ -47,8 +49,16 @@ def append_only(db) -> None:
             "DROP TRIGGER IF EXISTS audit_append_only ON audit_log",
             "CREATE TRIGGER audit_append_only BEFORE UPDATE OR DELETE OR TRUNCATE ON audit_log FOR EACH STATEMENT EXECUTE FUNCTION audit_append_only()",
         )
+    elif sql.is_mysql(db):
+        stop = "FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'audit_log is append-only'"
+        steps = tuple(x for what in ("update", "delete") for x in (f"DROP TRIGGER IF EXISTS audit_no_{what}", f"CREATE TRIGGER audit_no_{what} BEFORE {what} ON audit_log {stop}"))
     else:
         stop = "BEGIN SELECT RAISE(ABORT, 'audit_log is append-only'); END"
         steps = tuple(f"CREATE TRIGGER IF NOT EXISTS audit_no_{what} BEFORE {what} ON audit_log {stop}" for what in ("update", "delete"))
-    for step in steps:
-        db.execute(text(step))
+    try:
+        for step in steps:
+            db.execute(text(step))
+    except DBAPIError as e:
+        if sql.is_mysql(db) and e.orig and e.orig.args[:1] == (1419,):  # MySQL 记着二进制日志时，普通账号不能建触发器
+            raise RuntimeError("数据库的账号不能建触发器，操作记录就防不住改。用管理员账号做这次升级，或者先在 MySQL 里打开 log_bin_trust_function_creators") from e
+        raise

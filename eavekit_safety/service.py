@@ -3,6 +3,7 @@
 from collections.abc import Callable, Mapping
 from typing import Any
 
+from eavekit import sql
 from sqlalchemy import delete, func, insert, select, update
 from sunlatch.limits import RateLimiter, ban_seconds
 
@@ -31,8 +32,7 @@ class Safety:
 
     def strike(self, db, tag: str, kind: str, limit: int = 3) -> None:
         """记一次可疑行为，一小时内到 limit 次就判定要封。"""
-        if db.get_bind().dialect.name == "postgresql":  # 同一来源同时来好几个请求时，只封一次。SQLite 写的时候本来就排队
-            db.execute(select(func.pg_advisory_xact_lock(func.hashtextextended(f"strike {tag}", 0))))
+        sql.lock(db, f"strike {tag}")  # 同一来源同时来好几个请求时，只封一次。SQLite 写的时候本来就排队
         now = now_ms()
         db.execute(insert(event).values(at=now, kind=kind, ip_tag=tag))
         if tag in self.allow:

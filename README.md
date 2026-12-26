@@ -57,7 +57,7 @@ Safety(old_key.encode(), prefix="sunpane", actor=lambda user: "owner")
 | `allow` | 从来不封的地址，例如自己家的 |
 | `actor` | 一个函数，把操作的人写成记录里的名字，默认是编号 |
 
-需要协议 0.1，数据库用 SQLite 或 PostgreSQL 都行。
+需要协议 0.1，数据库用 SQLite、PostgreSQL、MySQL、MariaDB 都行。
 
 不要它：先看有没有别的插件需要 `vault` 或 `safety`，没有再从清单里去掉，重启。
 
@@ -116,13 +116,19 @@ Safety(old_key.encode(), prefix="sunpane", actor=lambda user: "owner")
 
 `security_event` 和 `ban` 按 `safety_days` 清。操作记录一直留着。
 
-**操作记录防得住谁**：数据库里有触发器，修改和删除都会报错。平时用的数据库账号如果就是表的主人，它能先拆掉触发器，所以这时只防得了误改。要连站点被攻破也改不了，就用两个账号：主人只在升级时用，跑 `kit.prepare(engine=...)`；平时的账号只给读写数据的权限。SQLite 只有误改这一层。
+**操作记录防得住谁**：数据库里有触发器，修改和删除都会报错。平时用的数据库账号如果就是表的主人，它能先拆掉触发器，所以这时只防得了误改。要连站点被攻破也改不了，就用两个账号：主人只在升级时用，跑 `kit.prepare(engine=...)`；平时的账号只给读写数据的权限，MySQL、MariaDB 上不要给 `DROP`，有它就能用 `TRUNCATE` 整张清空，触发器拦不住。SQLite 只有误改这一层。
 
 ## 停用和移除
 
 去掉插件后表还在，重新装上照常用。不再要了，先备份，再删上面四张表。主密钥要留到别的插件都不需要它为止。
 
 ## 升级记录
+
+### 0.1.7
+
+MySQL、MariaDB 也能用了，在那上面操作记录逐条改、逐条删都会报错，但拦不住 `TRUNCATE` 整张清空；同一个来源也只封一次。MySQL 开着二进制日志时，普通账号建不了触发器：第一次升级用管理员账号做，或者先打开 `log_bin_trust_function_creators`。别的没有变。
+
+要框架 0.1.25。没有升级步骤，能直接退回 0.1.6。
 
 ### 0.1.6
 
@@ -164,7 +170,7 @@ pip install --find-links vendor -e '.[dev]'
 pytest && (cd web && node --test)
 ```
 
-换成 PostgreSQL 再测一遍。它会清空那个库的 `public`，只能指向空库：
+换成 PostgreSQL、MySQL 或 MariaDB 再测一遍。会清空那个库，只能指向专门测试用的空库：
 
 ```bash
 EAVEKIT_TEST_DB=postgresql+psycopg://用户:密码@127.0.0.1/空库 pytest
