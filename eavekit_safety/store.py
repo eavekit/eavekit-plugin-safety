@@ -60,5 +60,5 @@ def append_only(db) -> None:
             db.execute(text(step))
     except DBAPIError as e:
         if sql.is_mysql(db) and e.orig and e.orig.args[:1] == (1419,):  # MySQL 记着二进制日志时，普通账号不能建触发器
-            raise RuntimeError("数据库的账号不能建触发器，操作记录就防不住改。用管理员账号做这次升级，或者先在 MySQL 里打开 log_bin_trust_function_creators") from e
+            raise RuntimeError("数据库账号没有创建触发器的权限，无法防止操作日志被修改。请用管理员账号执行这次升级，或者先在 MySQL 里打开 log_bin_trust_function_creators") from e
         raise

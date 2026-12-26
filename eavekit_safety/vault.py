@@ -8,6 +8,7 @@ import logging
 from collections.abc import Iterable
 
 from cryptography.fernet import Fernet, InvalidToken, MultiFernet
+from sunlatch.limits import source_key
 
 log = logging.getLogger("eavekit.safety")
 
@@ -43,7 +44,11 @@ class Vault:
         return MultiFernet([Fernet(base64.urlsafe_b64encode(self._derive(k, f"seal/{use}"))) for k in self._keys])
 
     def tag(self, use: str, value: str) -> str:
-        """不能反查的指纹：没有密钥就没法拿常见邮箱或 IP 一个个试。"""
+        """不能反查的指纹：没有密钥就没法拿常见邮箱或 IP 一个个试。
+
+        用途是 ip 时，IPv6 按 /64 合成一个来源。站点已经合好的，算出来不变。
+        """
+        value = source_key(value) if use == "ip" else value
         return hmac.new(self._derive(self._keys[0], use), value.encode(), hashlib.sha256).hexdigest()[:32]
 
     def seal(self, use: str, text: str) -> str:

@@ -7,7 +7,6 @@ from eavekit import KitError, Migration, Permission, Plugin, Refuse, Setting, Ta
 from fastapi import APIRouter, Path, Query, Request
 from sqlalchemy import insert, select
 from sqlalchemy.exc import IntegrityError
-from sunlatch.limits import source_key
 
 from . import service, store
 from .vault import Unreadable, Vault
@@ -25,16 +24,16 @@ class Safety(Plugin):
     title = "安全防护"
     tags = ("安全", "后台")
     protocol = "0.1"
-    version = "0.1.7"
+    version = "0.1.8"
     project = "eavekit/eavekit-plugin-safety"
     essential = True
     metadata = store.meta
     migrations = (Migration("append_only", store.append_only, new_site=True),)
     provides = ("vault", "safety")
-    permissions = (Permission("safety:read", "看操作记录和封禁", "安全防护"), Permission("safety:lift", "解除封禁", "安全防护"))
+    permissions = (Permission("safety:read", "查看操作日志和封禁", "安全防护"), Permission("safety:lift", "解除封禁", "安全防护"))
     settings = (
-        Setting("safety_ban", "可疑的来源怎么办", "watch", "watch 只记录，enforce 真的封。先只记录一阵，看看有没有误伤", choices=("watch", "enforce"), careful=("watch",)),
-        Setting("safety_days", "可疑行为和到期的封禁留几天", 30, unit="天", least=1, most=365),
+        Setting("safety_ban", "可疑来源处理方式", "watch", "watch 仅记录，enforce 执行封禁。建议先仅记录一段时间，确认没有误判", choices=("watch", "enforce"), careful=("watch",)),
+        Setting("safety_days", "记录保留天数", 30, unit="天", least=1, most=365),
     )
     tasks = (Task("清理可疑行为和旧的封禁", "sweep", 1440),)
 
@@ -49,7 +48,7 @@ class Safety(Plugin):
             vault = Vault(key, self.old, self.prefix)
         except ValueError as error:
             raise KitError(f"安全防护：{error}。生成的办法在说明的「安装和开关」里") from None
-        self.safety = service.Safety({vault.tag("ip", source_key(ip)) for ip in self.allow}, lambda: kit.host.setting("safety_ban") == "enforce", self.actor)
+        self.safety = service.Safety({vault.tag("ip", ip) for ip in self.allow}, lambda: kit.host.setting("safety_ban") == "enforce", self.actor)
         kit.provide("vault", vault)
         kit.provide("safety", self.safety)
 
@@ -91,7 +90,7 @@ class Safety(Plugin):
             if "step_up" in host.capabilities:
                 host.step_up(db, request, me, "解除封禁")
             if not self.safety.lift(db, ban, me):
-                raise Refuse("没找到这条封禁", 404)
+                raise Refuse("封禁记录不存在", 404)
             db.commit()
             return {"ok": True}
 

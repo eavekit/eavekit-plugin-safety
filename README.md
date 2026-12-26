@@ -2,7 +2,7 @@
 
 # 安全防护
 
-给别的插件用的底子：加密、限频、封禁，和一份改不了的操作记录。
+提供加密、限流、封禁和防篡改的操作日志。
 
 ## 做什么
 
@@ -61,9 +61,9 @@ Safety(old_key.encode(), prefix="sunpane", actor=lambda user: "owner")
 
 不要它：先看有没有别的插件需要 `vault` 或 `safety`，没有再从清单里去掉，重启。
 
-页面用现成的：`import safety from 'eavekit-safety-web/page.js'`，把 `safety(host)` 放进 `createKit` 的 `plugins`。装了插件管理的站点，在后台装上就有。用 `createPage(host, { says })` 自己放页面时，`says` 写成 `{ 动作: 记录 => 一句话 }`，操作记录就显示这句话，没写的照原样显示。
+页面用现成的：`import safety from 'eavekit-safety-web/page.js'`，把 `safety(host)` 放进 `createKit` 的 `plugins`。装了插件管理的站点，在后台装上就有。用 `createPage(host, { says })` 自己放页面时，`says` 写成 `{ 动作: 记录 => 一句话 }`，操作日志就显示这句话，没写的照原样显示。
 
-“只记录，不真的封”的开关也能放在设置、侧边栏和首页，站点给了 `host.saveSetting(名字, 值)` 才有，要不要先验证由站点管。`says` 也能写在 `safety(host, { says })` 里。最后放哪，站点里可以调。
+“仅记录，不封禁”的开关也能放在设置、侧边栏和首页，站点给了 `host.saveSetting(名字, 值)` 才有，要不要先验证由站点管。`says` 也能写在 `safety(host, { says })` 里。最后放哪，站点里可以调。
 
 ## 依赖
 
@@ -77,7 +77,7 @@ Safety(old_key.encode(), prefix="sunpane", actor=lambda user: "owner")
 
 站点有 `step_up` 时，解除封禁要先重新验证身份；没有就只看权限。
 
-限频和封禁的来源由站点给。IPv6 一家能换很多地址，站点的 `client_ip` 要按 /64 合并，SunLatch 的 `source_key` 就是做这个的。
+限频和封禁的来源用 `tag("ip", 地址)` 算。IPv6 一家能换很多地址，这里按 /64 合成一个；站点自己先合并过的也行，算出来一样。
 
 `limiter` 记在内存里，重启清零，开几个进程就各记各的。
 
@@ -85,21 +85,21 @@ Safety(old_key.encode(), prefix="sunpane", actor=lambda user: "owner")
 
 | 键 | 名字 | 默认 | 说明 |
 |---|---|---|---|
-| `safety_ban` | 可疑的来源怎么办 | `watch` | `watch` 只记录，`enforce` 真的封。先只记录一阵，看看有没有误伤。改回只记录要重新验证身份 |
-| `safety_days` | 可疑行为和到期的封禁留几天 | 30 | 1 到 365 |
+| `safety_ban` | 可疑来源处理方式 | `watch` | `watch` 仅记录，`enforce` 执行封禁。建议先仅记录一段时间，确认没有误判。改回仅记录需要验证身份 |
+| `safety_days` | 记录保留天数 | 30 | 1 到 365 |
 
 ## 权限
 
 | 键 | 能做什么 | 建议给谁 |
 |---|---|---|
-| `safety:read` | 看操作记录和封禁 | 管理员 |
+| `safety:read` | 查看操作日志和封禁 | 管理员 |
 | `safety:lift` | 解除封禁 | 管理员 |
 
 ## 接口
 
 | 接口 | 谁能调 | 做什么 |
 |---|---|---|
-| `GET /safety/log` | `safety:read` | 操作记录，新的在前，一次 50 条，`before` 写最后一条的编号往前翻 |
+| `GET /safety/log` | `safety:read` | 操作日志，新的在前，一次 50 条，`before` 写最后一条的编号往前翻 |
 | `GET /safety/bans` | `safety:read` | 还封着的，和最近一天各种可疑行为的次数。来源只给指纹的前 6 位。`enforce` 是现在真封还是只记录 |
 | `POST /safety/bans/{ban}/lift` | `safety:lift` | 解除一条 |
 
@@ -114,9 +114,9 @@ Safety(old_key.encode(), prefix="sunpane", actor=lambda user: "owner")
 | `ban` | 沿用老表。封到什么时候、为什么 | 没有原始地址 |
 | `safety_proof` | 用主密钥封的一小段字，启动时核对密钥 | 没有 |
 
-`security_event` 和 `ban` 按 `safety_days` 清。操作记录一直留着。
+`security_event` 和 `ban` 按 `safety_days` 清。操作日志一直留着。
 
-**操作记录防得住谁**：数据库里有触发器，修改和删除都会报错。平时用的数据库账号如果就是表的主人，它能先拆掉触发器，所以这时只防得了误改。要连站点被攻破也改不了，就用两个账号：主人只在升级时用，跑 `kit.prepare(engine=...)`；平时的账号只给读写数据的权限，MySQL、MariaDB 上不要给 `DROP`，有它就能用 `TRUNCATE` 整张清空，触发器拦不住。SQLite 只有误改这一层。
+**操作日志防得住谁**：数据库里有触发器，修改和删除都会报错。平时用的数据库账号如果就是表的主人，它能先拆掉触发器，所以这时只防得了误改。要连站点被攻破也改不了，就用两个账号：主人只在升级时用，跑 `kit.prepare(engine=...)`；平时的账号只给读写数据的权限，MySQL、MariaDB 上不要给 `DROP`，有它就能用 `TRUNCATE` 整张清空，触发器拦不住。SQLite 只有误改这一层。
 
 ## 停用和移除
 
@@ -124,9 +124,17 @@ Safety(old_key.encode(), prefix="sunpane", actor=lambda user: "owner")
 
 ## 升级记录
 
+### 0.1.8
+
+IPv6 的来源按 /64 合在一起算，限频和封禁都是，站点的 `client_ip` 不用自己合并了。IPv4 和站点已经合并过的，算出来和以前一样，封着的照样封着；以前按单个 IPv6 地址封的，升级后不再生效，再犯会按整段重新封。带的窗闩换到 1.2.2。
+
+后台的按钮、提示、报错和设置名换成软件里通行的说法，例如“操作记录”改成“操作日志”。设置的键、存着的值和接口都没有变，不用重新填。
+
+要框架 0.1.25。没有升级步骤，能直接退回 0.1.7。
+
 ### 0.1.7
 
-MySQL、MariaDB 也能用了，在那上面操作记录逐条改、逐条删都会报错，但拦不住 `TRUNCATE` 整张清空；同一个来源也只封一次。MySQL 开着二进制日志时，普通账号建不了触发器：第一次升级用管理员账号做，或者先打开 `log_bin_trust_function_creators`。别的没有变。
+MySQL、MariaDB 也能用了，在那上面操作日志逐条改、逐条删都会报错，但拦不住 `TRUNCATE` 整张清空；同一个来源也只封一次。MySQL 开着二进制日志时，普通账号建不了触发器：第一次升级用管理员账号做，或者先打开 `log_bin_trust_function_creators`。别的没有变。
 
 要框架 0.1.25。没有升级步骤，能直接退回 0.1.6。
 
@@ -150,7 +158,7 @@ MySQL、MariaDB 也能用了，在那上面操作记录逐条改、逐条删都�
 
 ### 0.1.2
 
-后台有现成的一页：看封禁和操作记录，解除封禁。`GET /safety/bans` 多给 `enforce`。没有升级步骤，能直接退回 0.1.1。
+后台有现成的一页：看封禁和操作日志，解除封禁。`GET /safety/bans` 多给 `enforce`。没有升级步骤，能直接退回 0.1.1。
 
 ### 0.1.1
 

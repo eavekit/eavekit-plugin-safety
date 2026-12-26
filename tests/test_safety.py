@@ -39,6 +39,15 @@ def test_one_key_for_each_use(caplog):
         assert "密钥" not in caplog.text.replace("主密钥", "")
 
 
+def test_one_home_is_one_source():
+    """一户人家有整段 /64，换着地址来也算同一个。站点合并过的、以前的 IPv4，算出来不能变。"""
+    tag = lambda ip: Vault(b"t" * 40, prefix="sunpane").tag("ip", ip)
+    assert tag("2001:db8:1:1::5") == tag("2001:0DB8:1:1:ffff::") == tag("2001:db8:1:1::/64") == "5edb595f4c8407770ba8012634a1739f"
+    assert tag("2001:db8:1:2::5") != tag("2001:db8:1:1::5")
+    assert tag("::ffff:1.2.3.4") == tag("1.2.3.4") == "21fe4694af98e047ae6c0cc3d457d11f"
+    assert Vault(KEY).tag("mail", "2001:db8::5") != Vault(KEY).tag("mail", "2001:db8::6")  # 别的用途原样算
+
+
 def test_ways_to_write_the_key():
     """--new-key 写的文件末尾可能有换行；报错里不能带着密钥。"""
     raw = bytes(range(250, 256)) + b"k" * 26
