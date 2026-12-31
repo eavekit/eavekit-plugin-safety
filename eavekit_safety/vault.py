@@ -21,14 +21,14 @@ def read_key(key: str | bytes) -> bytes:
     """文字是 32 字节的 base64，两种字母表都认；老站点的密钥不是这种写法，就直接给字节，原样用。"""
     if isinstance(key, bytes):
         if len(key) < 32:
-            raise ValueError("主密钥太短，至少 32 字节")
+            raise ValueError("主密钥过短，至少 32 字节")
         return key
     try:
         raw = base64.b64decode(key.strip().replace("-", "+").replace("_", "/"), validate=True)
     except (binascii.Error, ValueError):  # 原来的报错会带着内容，不接着往外抛
         raw = b""
     if len(raw) != 32:
-        raise ValueError("主密钥要是 32 字节的 base64 文字，共 44 个字符")
+        raise ValueError("主密钥格式错误，应为 32 字节的 base64 文字，共 44 个字符")
     return raw
 
 
@@ -62,5 +62,5 @@ class Vault:
         try:
             return self._box(use).decrypt(sealed.encode()).decode()
         except InvalidToken:
-            log.warning("解不开 %s 的密文，看看主密钥是不是换过", use)
+            log.warning("无法解密 %s 的内容，请检查主密钥是否已更换", use)
             raise Unreadable(use) from None

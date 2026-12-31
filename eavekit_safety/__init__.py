@@ -35,7 +35,7 @@ class Safety(Plugin):
         Setting("safety_ban", "可疑来源处理方式", "watch", "watch 仅记录，enforce 执行封禁。建议先仅记录一段时间，确认没有误判", choices=("watch", "enforce"), careful=("watch",)),
         Setting("safety_days", "记录保留天数", 30, unit="天", least=1, most=365),
     )
-    tasks = (Task("清理可疑行为和旧的封禁", "sweep", 1440),)
+    tasks = (Task("清理可疑访问记录和过期封禁", "sweep", 1440),)
 
     def __init__(self, key: str | bytes | Callable[[], str | bytes] = "", *, old: Iterable[str | bytes] = (), prefix: str = "eavekit", allow: Iterable[str] = (),
                  actor: Callable[[Any], str] = lambda user: str(user.id)):
@@ -47,7 +47,7 @@ class Safety(Plugin):
         try:
             vault = Vault(key, self.old, self.prefix)
         except ValueError as error:
-            raise KitError(f"安全防护：{error}。生成的办法在说明的「安装和开关」里") from None
+            raise KitError(f"安全防护：{error}。生成方法见说明文档的“安装和开关”") from None
         self.safety = service.Safety({vault.tag("ip", ip) for ip in self.allow}, lambda: kit.host.setting("safety_ban") == "enforce", self.actor)
         kit.provide("vault", vault)
         kit.provide("safety", self.safety)
@@ -65,7 +65,7 @@ class Safety(Plugin):
                     db.execute(insert(proof).values(id=1, sealed=vault.seal("safety.proof", "ok")))
                 db.commit()
             except Unreadable:
-                raise KitError("安全防护：主密钥或 prefix 和以前用的不一样，解不开以前存的东西。换回原来的；是有意换的，就把旧密钥写进 old") from None
+                raise KitError("安全防护：主密钥或 prefix 与之前不一致，无法解密已有内容。请换回原来的密钥；如需更换，请将旧密钥写入 old") from None
             except IntegrityError:  # 另一个进程刚写了
                 pass
 

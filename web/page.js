@@ -18,7 +18,7 @@ export const createPage = (host, { says = {} } = {}) => {
       h('p', s.enforce ? '可疑来源会被封禁' : '当前仅记录，不执行封禁。可在设置中更改'),
       today && h('p', `最近 24 小时：${today}`),
       s.bans.length ? h('ul', s.bans.map(b => k.row(b.id, `来源 ${b.who}`, `${b.reason}，${b.forever ? (b.enforced ? '永久封禁' : '仅记录，永久') : `${b.enforced ? '封禁' : '仅记录，保留'}至 ${stamp(b.until)}`}`, host.can('safety:lift')
-        ? [k.sure(b.id, '解除', '解除此封禁？', '解除', async () => { await safety.lift(b.id); await safety.loadLog(); k.say('解除一条封禁') })] : []))) : k.none('暂无封禁')
+        ? [k.sure(b.id, '解除', '解除后，此来源可以立即重新访问', '解除', async () => { await safety.lift(b.id); await safety.loadLog(); k.say('已解除封禁') })] : []))) : k.none('暂无封禁')
     ]
   }
   const log = k => s.log.length ? [
