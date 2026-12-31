@@ -1,6 +1,6 @@
 [project]
 name = "eavekit-safety"
-version = "0.1.8+eave"  # 发版改这里、插件类里的 version、web/package.json、CHANGELOG.md 和 README.md 的升级记录，测试会核对
+version = "0.1.9+eave"  # 发版改这里、插件类里的 version、web/package.json、CHANGELOG.md 和 README.md 的升级记录，测试会核对
 description = "提供加密、限流、封禁和防篡改的操作日志"
 readme = "README.md"
 requires-python = ">=3.12"

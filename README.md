@@ -2,7 +2,7 @@
 
 # 安全防护
 
-[![版本](https://img.shields.io/badge/%E7%89%88%E6%9C%AC-0.1.8-blue)](https://github.com/eavekit/eavekit-plugin-safety/releases/latest)
+[![版本](https://img.shields.io/badge/%E7%89%88%E6%9C%AC-0.1.9-blue)](https://github.com/eavekit/eavekit-plugin-safety/releases/latest)
 [![测试](https://github.com/eavekit/eavekit-plugin-safety/actions/workflows/check.yml/badge.svg?event=pull_request)](https://github.com/eavekit/eavekit-plugin-safety/actions/workflows/check.yml)
 [![框架](https://img.shields.io/badge/%E6%A1%86%E6%9E%B6-%E2%89%A5%200.1.25-blue)](https://github.com/eavekit/eavekit/releases)
 [![Python](https://img.shields.io/badge/Python-%E2%89%A5%203.12-blue)](https://www.python.org/downloads/)
@@ -54,7 +54,7 @@ kit = Kit(Site(), [Safety(lambda: Path("keys/safety").read_text()), ...])
 | `old` | 更换下来的旧主密钥，只用于解密以前的内容 |
 | `prefix` | 参与派生每个密钥的文字，默认为 `eavekit`，使用后不能修改 |
 | `allow` | 不会被封禁的地址，例如自己的网络 |
-| `actor` | 函数，将操作者转换为记录中的名称，默认为编号 |
+| `actor` | 函数，将操作者转换为记录中的名称，默认为编号。多人管理的站点应能区分每个人，不要返回固定的名称 |
 
 安装了插件管理的站点，在后台安装后即可使用。自行接入页面时：
 
@@ -85,7 +85,17 @@ Safety(old_key.encode(), prefix="sunpane", actor=lambda user: "owner")
 - 可选：站点提供 `step_up` 时，解除封禁需要重新验证身份；没有时只检查权限。
 - 提供给其他插件：两种能力，写法见框架协议第 8 节。
   - `vault`：`seal`、`open`、`tag`。用途确定后不能改名。无法解密时抛出错误，不返回空值。
-  - `safety`：`limiter`、`banned`、`strike`、`ban`、`lift`、`audit`，以及供页面使用的 `bans`、`today`、`history`。都不提交事务，由调用方提交。
+  - `safety`：`limiter`、`banned`、`strike`、`ban`、`lift`、`audit`，以及供页面使用的 `bans`、`today`、`history`。都不提交事务，由调用方提交。0.1.9 起新增下列函数，供自行管理封禁和白名单的插件使用，来源都填写指纹：
+
+    | 函数 | 做什么 |
+    |---|---|
+    | `ban(db, 来源, 原因, user=None, seconds=None, *, forever=False, covers=())` | 封禁。`seconds` 为时长，`forever` 为永久，都不填写时逐次延长。封禁 IP 段时，`covers` 填写段内每个来源的指纹，生效中的段合计最多 262,144 个，超出时抛出 `ValueError` |
+    | `change(db, 编号, user, reason=None, seconds=None, forever=False, enforce=False)` | 修改原因和时长，`enforce` 将只记录的封禁改为当前的处理方式 |
+    | `find(db, 来源们)` | 返回每个来源最近一次封禁，包括所在 IP 段的封禁。`active` 为是否生效，`times` 为封禁次数 |
+    | `get(db, 编号们)`、`live(db, skip=0, most=50, forever=False)` | 按编号查询；列出未解除的封禁 |
+    | `trust(db, 来源, user)`、`distrust(db, 来源, user)` | 加入、移出白名单，返回是否有变化。加入时同时解除未到期的封禁 |
+    | `trusted(db, 来源们)` | 返回其中在白名单中的来源，包括参数 `allow` 中的地址 |
+
 - `audit(db, user, 做什么, 对象="", 细节="", request=None)` 与框架的 `Host.audit` 写法相同。`user` 为空时记录为 `system`，传入文字时直接作为名称；细节也可以传入字典。`request` 不读取也不保存，避免记录 IP。
 - 限频和封禁的来源使用 `tag("ip", 地址)` 计算。同一用户的 IPv6 地址可能频繁变化，因此按 /64 合并；站点自行合并过的也可以使用，计算结果相同。
 - `limiter` 保存在内存中，重启后清零，多个进程分别计数。
@@ -121,19 +131,21 @@ Safety(old_key.encode(), prefix="sunpane", actor=lambda user: "owner")
 | `audit_log` | 沿用旧表。操作者、操作、对象和细节 | 取决于调用方写入的内容，不要写入密码和正文 |
 | `security_event` | 沿用旧表。可疑行为，来源为指纹 | 没有原始地址 |
 | `ban` | 沿用旧表。封禁的截止时间和原因 | 没有原始地址 |
+| `safety_range` | 封禁的 IP 段内每个来源的指纹 | 没有原始地址 |
+| `safety_trust` | 白名单，来源为指纹 | 没有原始地址 |
 | `safety_proof` | 用主密钥加密的一小段内容，启动时用于核对密钥 | 没有 |
 
-`security_event` 和 `ban` 按 `safety_days` 清理，操作日志一直保留。
+`security_event` 和 `ban` 按 `safety_days` 清理，`safety_range` 随对应的封禁清理。永久封禁保留到解除，解除后再按天数清理。白名单保留到移除为止，操作日志一直保留。
 
 **操作日志的保护范围**：数据库中的触发器会拒绝修改和删除。如果日常使用的数据库账号是表的所有者，它可以先移除触发器，此时只能防止误操作。需要在站点被入侵时仍无法修改日志，应使用两个账号：所有者账号只在升级时使用，运行 `kit.prepare(engine=...)`；日常账号只授予读写数据的权限。在 MySQL 和 MariaDB 上不要授予 `DROP`，否则可以用 `TRUNCATE` 清空整张表，触发器无法阻止。SQLite 只能防止误操作。
 
 ## 停用和移除
 
-停用后数据表保留，重新安装后照常使用。不再使用时，先备份，再删除上面四张表。主密钥需要保留到没有其他插件使用为止。
+停用后数据表保留，重新安装后照常使用。不再使用时，先备份，再删除上面六张表。主密钥需要保留到没有其他插件使用为止。
 
 ## 升级记录
 
-### 0.1.8
+### 0.1.9
 
 各版本的更新内容、升级方法和能否回退，见 [CHANGELOG.md](CHANGELOG.md)。
 

@@ -3,7 +3,7 @@ import { h, reactive } from 'vue'
 import { createSafety, safetyPlugin } from './index.js'
 import { ago, inZone, page, stamp } from './parts.js'
 
-const OWN = { 'ban.add': l => `${l.detail.enforced ? '封禁' : '记录'}可疑来源：${l.detail.reason}`, 'ban.lift': () => '解除一条封禁' }
+const OWN = { 'ban.add': l => `${l.detail.enforced ? '封禁' : '记录'}可疑来源${l.detail.size ? `（${l.detail.size} 个地址）` : ''}${l.detail.forever ? '，永久' : ''}：${l.detail.reason}`, 'ban.change': l => `修改一条封禁：${[l.detail.forever ? '改为永久' : l.detail.until && `有效期至 ${stamp(l.detail.until)}`, l.detail.reason !== undefined && `原因改为“${l.detail.reason}”`, 'enforced' in l.detail && (l.detail.enforced ? '改为执行' : '改为仅记录')].filter(Boolean).join('，')}`, 'ban.lift': () => '解除一条封禁', 'trust.add': l => `将来源 ${l.target} 加入白名单`, 'trust.remove': l => `将来源 ${l.target} 移出白名单` }
 const plain = v => typeof v === 'object' ? JSON.stringify(v) : String(v)
 
 /** says 是 { 动作: 记录 => 一句话 }，把别的插件记下的动作说成人话。没有的就照原样显示 */
@@ -17,7 +17,7 @@ export const createPage = (host, { says = {} } = {}) => {
     return [
       h('p', s.enforce ? '可疑来源会被封禁' : '当前仅记录，不执行封禁。可在设置中更改'),
       today && h('p', `最近 24 小时：${today}`),
-      s.bans.length ? h('ul', s.bans.map(b => k.row(b.id, `来源 ${b.who}`, `${b.reason}，${b.enforced ? '封禁' : '仅记录，保留'}至 ${stamp(b.until)}`, host.can('safety:lift')
+      s.bans.length ? h('ul', s.bans.map(b => k.row(b.id, `来源 ${b.who}`, `${b.reason}，${b.forever ? (b.enforced ? '永久封禁' : '仅记录，永久') : `${b.enforced ? '封禁' : '仅记录，保留'}至 ${stamp(b.until)}`}`, host.can('safety:lift')
         ? [k.sure(b.id, '解除', '解除此封禁？', '解除', async () => { await safety.lift(b.id); await safety.loadLog(); k.say('解除一条封禁') })] : []))) : k.none('暂无封禁')
     ]
   }
