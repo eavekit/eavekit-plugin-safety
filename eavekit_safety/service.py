@@ -36,7 +36,8 @@ class Safety:
         return RateLimiter(limit, seconds)
 
     def banned(self, db, tag: str) -> bool:
-        trusted = select(trust.c.ip_tag).where(trust.c.ip_tag == tag).exists() | select(trust_cover.c.ip_tag).where(trust_cover.c.ip_tag == tag).exists()
+        ranges = select(trust.c.ip_tag).join(trust_cover, trust_cover.c.trust == trust.c.ip_tag).where(trust_cover.c.ip_tag == tag)
+        trusted = select(trust.c.ip_tag).where(trust.c.ip_tag == tag).exists() | ranges.exists()
         live = (ban.c.enforced, ~ban.c.lifted, ban.c.until > now_ms(), ~trusted)
         one, some = select(ban.c.id).where(ban.c.ip_tag == tag, *live), select(ban.c.id).join(cover, cover.c.ban == ban.c.id).where(cover.c.ip_tag == tag, *live)
         return tag not in self.allow and db.execute(union_all(one, some)).first() is not None
@@ -48,7 +49,9 @@ class Safety:
         db.execute(insert(event).values(at=now, kind=kind, ip_tag=tag))
         if self.trusted(db, [tag]):
             return
-        last = db.scalar(select(func.max(ban.c.created)).where(ban.c.ip_tag == tag)) or 0
+        # 上次判定以后的才算。开着真封时，别的插件只记录的那些不算判定过；这里自己判定的（原因就是行为的种类）当时只记录也算，改成真封时不翻旧账
+        own = ban.c.reason.in_(select(event.c.kind).where(event.c.ip_tag == tag))
+        last = db.scalar(select(func.max(ban.c.created)).where(ban.c.ip_tag == tag, *([ban.c.enforced | own] if self.enforce() else []))) or 0
         recent = db.scalar(select(func.count()).select_from(event).where(event.c.ip_tag == tag, event.c.at > max(now - HOUR, last)))
         if recent >= limit and not self.find(db, [tag]).get(tag, {}).get("active"):  # 开着真封时，以前只记录的那次不算封着
             self.ban(db, tag, kind)
@@ -145,7 +148,8 @@ class Safety:
         for some in batched(sorted(tags), 500):
             for t in db.scalars(select(trust.c.ip_tag).where(trust.c.ip_tag.in_(some))):
                 out.setdefault(t, []).append(t)
-            for r in db.execute(select(trust_cover).where(trust_cover.c.ip_tag.in_(some))):
+            # 那一条还在白名单里才算：退回旧版时移除的段，段里的指纹会留下来，由 sweep 清掉
+            for r in db.execute(select(trust_cover).join(trust, trust.c.ip_tag == trust_cover.c.trust).where(trust_cover.c.ip_tag.in_(some))):
                 out.setdefault(r.ip_tag, []).append(r.trust)
         return {t: [] for t in tags & self.allow} | out
 
@@ -160,6 +164,7 @@ class Safety:
         sql.lock(db, f"strike {tag}")  # 正好也在判定要封它时，等那边做完再解除
         if not sql.add(db, trust, {"ip_tag": tag, "created": now_ms()}):
             return False
+        db.execute(delete(trust_cover).where(trust_cover.c.trust == tag))  # 退回旧版时移除过的，可能有留下来的
         if covers := set(covers):
             sql.lock(db, "safety range")
             if len(covers) + db.scalar(select(func.count()).select_from(trust_cover)) > MOST_COVERED:
@@ -205,3 +210,4 @@ def sweep(db, days: int) -> None:
     db.execute(delete(event).where(event.c.at < old))
     db.execute(delete(ban).where(ban.c.until < old))
     db.execute(delete(cover).where(cover.c.ban.not_in(select(ban.c.id))))
+    db.execute(delete(trust_cover).where(trust_cover.c.trust.not_in(select(trust.c.ip_tag))))

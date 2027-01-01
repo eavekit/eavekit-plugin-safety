@@ -1,5 +1,6 @@
 """永久封禁、封一段 IP、改封禁、按编号查，给安全中心这样的插件用。"""
 
+import time
 from types import SimpleNamespace
 
 import pytest
@@ -119,3 +120,31 @@ def test_watched_ones_do_not_make_it_longer(lab, safety):
         assert abs(got["until"] - store.now_ms() - DAY / 24) < 60_000
         assert [b["id"] for b in safety.live(db)] == [got["id"]]  # 只记录的由真的接着，不再单独列
         assert [b["enforced"] for b in safety.past(db, ["a"])["a"]] == [False] * 3 + [True]
+
+
+def strikes(safety, db, number):
+    """一次次记，返回每次以后是不是封着。"""
+    out = []
+    for _ in range(number):
+        safety.strike(db, "a", "wrong", limit=5)
+        out.append(safety.banned(db, "a"))
+        time.sleep(0.002)
+    return out
+
+
+def test_watched_by_others_does_not_restart_the_count(lab, safety):
+    with lab.site.session() as db:
+        strikes(safety, db, 4)
+        safety.ban(db, "a", "别的插件", seconds=60, enforced=False)
+        time.sleep(0.002)
+        assert strikes(safety, db, 1) == [True]
+
+
+def test_turning_on_does_not_look_back(lab, safety):
+    """只记录时已经判定过的那几次，改成真封以后不再算，要重新够次数才封。"""
+    lab.site.stored["safety_ban"] = "watch"
+    with lab.site.session() as db:
+        strikes(safety, db, 5)
+        assert len(safety.live(db)) == 1
+        lab.site.stored["safety_ban"] = "enforce"
+        assert strikes(safety, db, 5) == [False] * 4 + [True]

@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 import pytest
 from eavekit import check
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 
 from eavekit_safety import service, store
 
@@ -115,3 +115,18 @@ def test_ban_made_while_trusted_does_not_come_alive_later(lab, safety, covers):
         safety.ban(db, "a", "x", forever=True)
         safety.distrust(db, name, ME)
         assert not safety.banned(db, "a") and safety.live(db) == []
+
+
+def test_range_removed_by_the_older_version(lab, safety):
+    """退回 0.1.10 后移除一段，旧版只删 safety_trust 的行。再升级上来，段里的不再算白名单，也能重新添加。"""
+    with lab.site.session() as db:
+        safety.trust(db, "range", ME, ["a", "b"])
+        safety.trust(db, "other", ME, ["b"])
+        db.execute(delete(store.trust).where(store.trust.c.ip_tag == "range"))
+        safety.ban(db, "a", "x", forever=True)
+        assert safety.trusts(db, ["a", "b"]) == {"b": ["other"]} and safety.banned(db, "a")
+        assert not safety.distrust(db, "range", ME)
+        assert safety.trust(db, "range", ME, ["a"]) and safety.trusts(db, ["a", "b"]) == {"a": ["range"], "b": ["other"]} and not safety.banned(db, "a")
+        db.execute(delete(store.trust).where(store.trust.c.ip_tag == "range"))
+        service.sweep(db, 30)
+        assert [tuple(r) for r in db.execute(select(store.trust_cover))] == [("b", "other")]
