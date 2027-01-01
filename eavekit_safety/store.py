@@ -1,4 +1,4 @@
-"""六张表。前三张的名字是从老站点沿用的，所以不以插件名开头。"""
+"""七张表。前三张的名字是从老站点沿用的，所以不以插件名开头。"""
 
 import time
 import uuid
@@ -44,6 +44,11 @@ cover = Table(
 )
 # 白名单：这些来源不封，记可疑行为时也不判定要封。加进来和移除由用 safety 的插件做
 trust = Table("safety_trust", meta, Column("ip_tag", String(32), primary_key=True), Column("created", BigInteger, nullable=False))
+# 白名单里的一段 IP，里面每个来源的指纹各一行，safety_trust 里还是只有一条
+trust_cover = Table(
+    "safety_trust_range", meta,
+    Column("ip_tag", String(32), primary_key=True), Column("trust", String(32), primary_key=True, index=True),
+)
 # 用主密钥封的一小段字，启动时试着解开，换错了密钥或 prefix 马上就知道
 proof = Table("safety_proof", meta, Column("id", Integer, primary_key=True), Column("sealed", String(300), nullable=False))
 
