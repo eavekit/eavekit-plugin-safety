@@ -3,7 +3,7 @@ import { h, reactive } from 'vue'
 import { createSafety, safetyPlugin } from './index.js'
 import { ago, inZone, page, stamp } from './parts.js'
 
-const OWN = { 'ban.add': l => `${l.detail.enforced ? '封禁' : '记录'}可疑来源${l.detail.size ? `（${l.detail.size} 个地址）` : ''}${l.detail.forever ? '，永久' : ''}：${l.detail.reason}`, 'ban.change': l => `修改一条封禁：${[l.detail.forever ? '改为永久' : l.detail.until && `有效期至 ${stamp(l.detail.until)}`, l.detail.reason !== undefined && `原因改为“${l.detail.reason}”`, 'enforced' in l.detail && (l.detail.enforced ? '改为执行' : '改为仅记录')].filter(Boolean).join('，')}`, 'ban.lift': () => '解除一条封禁', 'trust.add': l => `将来源 ${l.target} 加入白名单`, 'trust.remove': l => `将来源 ${l.target} 移出白名单` }
+const OWN = { 'ban.add': l => `${l.detail.enforced ? '封禁' : '记录'}可疑来源${l.detail.size ? `（${l.detail.size} 个地址）` : ''}${l.detail.forever ? '，永久' : ''}：${l.detail.reason}`, 'ban.change': l => `修改一条封禁：${[l.detail.forever ? '改为永久' : l.detail.until && `有效期至 ${stamp(l.detail.until)}`, l.detail.reason !== undefined && `原因改为“${l.detail.reason}”`, 'enforced' in l.detail && (l.detail.enforced ? '改为执行' : '改为仅记录')].filter(Boolean).join('，')}`, 'ban.lift': () => '解除一条封禁', 'trust.add': l => `将来源 ${l.target} 加入白名单${l.detail.size ? `（${l.detail.size} 个地址）` : ''}`, 'trust.remove': l => `将来源 ${l.target} 移出白名单` }
 const plain = v => typeof v === 'object' ? JSON.stringify(v) : String(v)
 
 /** says 是 { 动作: 记录 => 一句话 }，把别的插件记下的动作说成人话。没有的就照原样显示 */

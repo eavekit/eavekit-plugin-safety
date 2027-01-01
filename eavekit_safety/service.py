@@ -1,6 +1,5 @@
 """限频、封禁、操作记录：不认识 HTTP，也不提交，由调用的一方提交。"""
 
-from collections import Counter
 from collections.abc import Callable, Collection, Mapping
 from itertools import batched
 from typing import Any
@@ -9,15 +8,15 @@ from eavekit import sql
 from sqlalchemy import case, delete, func, insert, select, union_all, update
 from sunlatch.limits import RateLimiter, ban_seconds
 
-from .store import ban, cover, event, log, new_id, now_ms, trust
+from .store import ban, cover, event, log, new_id, now_ms, trust, trust_cover
 
 HOUR, DAY = 3_600_000, 86_400_000
 FOREVER = 253_402_214_400_000  # 永久封禁的到期时间写成 9999-12-31，旧版本也认得，清理时也不会删
-MOST_COVERED = 262_144  # 还封着的 IP 段里最多一共这么多个来源，免得把数据库撑大
+MOST_COVERED = 262_144  # 还封着的 IP 段里最多一共这么多个来源，白名单里的段也是，免得把数据库撑大
 
 
 def _row(b: Any, real: bool, now: int) -> dict:
-    return {"id": b.id, "tag": b.ip_tag, "reason": b.reason, "created": b.created, "until": b.until, "forever": b.until >= FOREVER, "enforced": b.enforced,
+    return {"id": b.id, "tag": b.ip_tag, "reason": b.reason, "created": b.created, "until": b.until, "forever": b.until >= FOREVER, "enforced": b.enforced, "lifted": b.lifted,
             "active": not b.lifted and b.until > now and (b.enforced or not real)}
 
 
@@ -37,7 +36,7 @@ class Safety:
         return RateLimiter(limit, seconds)
 
     def banned(self, db, tag: str) -> bool:
-        trusted = select(trust.c.ip_tag).where(trust.c.ip_tag == tag).exists()
+        trusted = select(trust.c.ip_tag).where(trust.c.ip_tag == tag).exists() | select(trust_cover.c.ip_tag).where(trust_cover.c.ip_tag == tag).exists()
         live = (ban.c.enforced, ~ban.c.lifted, ban.c.until > now_ms(), ~trusted)
         one, some = select(ban.c.id).where(ban.c.ip_tag == tag, *live), select(ban.c.id).join(cover, cover.c.ban == ban.c.id).where(cover.c.ip_tag == tag, *live)
         return tag not in self.allow and db.execute(union_all(one, some)).first() is not None
@@ -54,18 +53,23 @@ class Safety:
         if recent >= limit and not self.find(db, [tag]).get(tag, {}).get("active"):  # 开着真封时，以前只记录的那次不算封着
             self.ban(db, tag, kind)
 
-    def ban(self, db, tag: str, reason: str, user: Any = None, seconds: int | None = None, *, forever: bool = False, covers: Collection[str] = ()) -> dict:
+    def ban(self, db, tag: str, reason: str, user: Any = None, seconds: int | None = None, *, forever: bool = False, covers: Collection[str] = (),
+            enforced: bool | None = None) -> dict:
         """user 是谁封的，不写就是自动封的。同一个来源被封过几次，这次就封得更久；写了 seconds 就封这么多秒，forever 是永久。
 
-        封一段 IP 时，covers 写里面每个来源的指纹，tag 写这一段自己的指纹。"""
-        now, new = now_ms(), new_id()
-        before = db.scalar(select(func.count()).select_from(ban).where(ban.c.ip_tag == tag, ~ban.c.lifted))
-        row = {"until": FOREVER if forever else now + (ban_seconds(before) if seconds is None else seconds) * 1000, "enforced": self.enforce()}
+        封一段 IP 时，covers 写里面每个来源的指纹，tag 写这一段自己的指纹。enforced 是真封还是只记录，不写就照设置。
+        真封的时候，以前只记录的不算封过；同一个来源还没到期的只记录，到这时为止，由这一条接着。"""
+        now, new, real = now_ms(), new_id(), self.enforce() if enforced is None else enforced
+        mine = (ban.c.ip_tag == tag, ~ban.c.lifted)
+        before = db.scalar(select(func.count()).select_from(ban).where(*mine, *([ban.c.enforced] if real else []))) if seconds is None and not forever else 0
+        row = {"until": FOREVER if forever else now + (ban_seconds(before) if seconds is None else seconds) * 1000, "enforced": real}
         covers = set(covers)
         if covers:
             sql.lock(db, "safety range")
             if len(covers) + self.covered(db) > MOST_COVERED:
                 raise ValueError("封禁的 IP 段过多")
+        if real:
+            db.execute(update(ban).where(*mine, ~ban.c.enforced, ban.c.until > now).values(until=now))
         db.execute(insert(ban).values(id=new, ip_tag=tag, reason=reason[:100], created=now, **row))
         for some in batched(sorted(covers), 5000):
             db.execute(insert(cover), [{"ip_tag": t, "ban": new} for t in some])
@@ -102,21 +106,24 @@ class Safety:
         """解除时把到期时间提前到现在：永久的解除以后，也要能按保留天数清掉。"""
         return case((ban.c.until > (now := now_ms()), now), else_=ban.c.until)
 
-    def find(self, db, tags: Collection[str]) -> dict[str, dict]:
-        """这些来源最近一次封禁，没封过的不在里面。active 是还封着；开着真封时，只记录的那次不算，和 strike 一样。解除过的也给，created 能看出上次是什么时候判定的。
-
-        封着的 IP 段里有它也算，这时 tag 是那一段的。times 是它自己被封过几次，解除的不算。"""
+    def past(self, db, tags: Collection[str]) -> dict[str, list[dict]]:
+        """这些来源留着的每一次封禁，早的在前，没封过的不在里面。封过的 IP 段里有它也算，这时 tag 是那一段的。"""
         now, real, out = now_ms(), self.enforce(), {}
         for some in batched(sorted(set(tags)), 500):
             rows = [(b.ip_tag, b) for b in db.execute(select(ban).where(ban.c.ip_tag.in_(some)))]
-            times = Counter(tag for tag, b in rows if not b.lifted)
             rows += [(b.who, b) for b in db.execute(select(cover.c.ip_tag.label("who"), ban).join(ban, cover.c.ban == ban.c.id).where(cover.c.ip_tag.in_(some)))]
             for who, b in sorted(rows, key=lambda x: (x[1].created, x[1].id)):
-                row = _row(b, real, now)
-                if row["active"] or not out.get(who, {}).get("active"):  # 有还封着的就给它，免得后面一次已经解除，看成没封
-                    out[who] = row
-            for who in {w for w, _ in rows}:
-                out[who]["times"] = times[who]
+                out.setdefault(who, []).append(_row(b, real, now))
+        return out
+
+    def find(self, db, tags: Collection[str]) -> dict[str, dict]:
+        """这些来源最近一次封禁，没封过的不在里面。active 是还封着；开着真封时，只记录的那次不算，和 strike 一样。解除过的也给，created 能看出上次是什么时候判定的。
+
+        封着的 IP 段里有它也算，这时 tag 是那一段的。times 是它自己被封过几次，解除的不算，开着真封时只记录的也不算。"""
+        out, real = {}, self.enforce()
+        for who, rows in self.past(db, tags).items():
+            live = [b for b in rows if b["active"]]  # 有还封着的就给它，免得后面一次已经解除，看成没封
+            out[who] = (live or rows)[-1] | {"times": sum(b["tag"] == who and not b["lifted"] and (b["enforced"] or not real) for b in rows)}
         return out
 
     def get(self, db, ids: Collection[str]) -> dict[str, dict]:
@@ -132,28 +139,51 @@ class Safety:
         now, real = now_ms(), self.enforce()
         return [_row(b, real, now) for b in db.execute(query.limit(most).offset(skip or None))]
 
+    def trusts(self, db, tags: Collection[str]) -> dict[str, list[str]]:
+        """这些来源里从来不封的，各由白名单里的哪几条管着：它自己，或者它所在的段。创建插件时写进 allow 的给空的。"""
+        tags, out = set(tags), dict[str, list[str]]()
+        for some in batched(sorted(tags), 500):
+            for t in db.scalars(select(trust.c.ip_tag).where(trust.c.ip_tag.in_(some))):
+                out.setdefault(t, []).append(t)
+            for r in db.execute(select(trust_cover).where(trust_cover.c.ip_tag.in_(some))):
+                out.setdefault(r.ip_tag, []).append(r.trust)
+        return {t: [] for t in tags & self.allow} | out
+
     def trusted(self, db, tags: Collection[str]) -> set[str]:
         """这些来源里，哪些从来不封：创建插件时写进 allow 的，和白名单里的。"""
-        tags = set(tags)
-        out = tags & self.allow
-        for some in batched(sorted(tags - out), 500):
-            out |= set(db.scalars(select(trust.c.ip_tag).where(trust.c.ip_tag.in_(some))))
-        return out
+        return set(self.trusts(db, tags))
 
-    def trust(self, db, tag: str, user: Any) -> bool:
-        """加进白名单，还封着的一起解除，免得移出白名单后又生效。已经在里面的返回假。"""
+    def trust(self, db, tag: str, user: Any, covers: Collection[str] = ()) -> bool:
+        """加进白名单，还封着的一起解除，免得移出白名单后又生效。已经在里面的返回假。
+
+        加一段 IP 时，covers 写里面每个来源的指纹，tag 写这一段自己的指纹。"""
+        sql.lock(db, f"strike {tag}")  # 正好也在判定要封它时，等那边做完再解除
         if not sql.add(db, trust, {"ip_tag": tag, "created": now_ms()}):
             return False
-        db.execute(update(ban).where(ban.c.ip_tag == tag, ~ban.c.lifted, ban.c.until > now_ms()).values(lifted=True, until=self._cut()))
-        self.audit(db, user, "trust.add", tag[:6])
+        if covers := set(covers):
+            sql.lock(db, "safety range")
+            if len(covers) + db.scalar(select(func.count()).select_from(trust_cover)) > MOST_COVERED:
+                raise ValueError("白名单的 IP 段过多")
+            for some in batched(sorted(covers), 5000):
+                db.execute(insert(trust_cover), [{"ip_tag": t, "trust": tag} for t in some])
+        self._free(db, tag)
+        self.audit(db, user, "trust.add", tag[:6], {"size": len(covers)} if covers else {})
         return True
 
     def distrust(self, db, tag: str, user: Any) -> bool:
-        """移出白名单。不在里面的返回假。"""
-        done = db.execute(delete(trust).where(trust.c.ip_tag == tag)).rowcount > 0
-        if done:
-            self.audit(db, user, "trust.remove", tag[:6])
-        return done
+        """移出白名单，在里面时判定要封的不算数。不在里面的返回假。"""
+        sql.lock(db, f"strike {tag}")
+        if not db.execute(delete(trust).where(trust.c.ip_tag == tag)).rowcount:
+            return False
+        self._free(db, tag)
+        db.execute(delete(trust_cover).where(trust_cover.c.trust == tag))
+        self.audit(db, user, "trust.remove", tag[:6])
+        return True
+
+    def _free(self, db, tag: str) -> None:
+        """解除白名单里这一条管着的来源还没到期的封禁。"""
+        own = (ban.c.ip_tag == tag) | ban.c.ip_tag.in_(select(trust_cover.c.ip_tag).where(trust_cover.c.trust == tag))
+        db.execute(update(ban).where(own, ~ban.c.lifted, ban.c.until > now_ms()).values(lifted=True, until=self._cut()))
 
     def today(self, db) -> dict[str, int]:
         """最近一天各种可疑行为的次数。"""

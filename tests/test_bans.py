@@ -99,3 +99,23 @@ def test_do_not_commit(lab, safety):
         bid = safety.ban(db, "r", "x", covers=["a"], forever=True)["id"]
         safety.change(db, bid, ME, seconds=60)
         safety.lift(db, bid, ME)
+
+
+def test_say_whether_to_enforce(lab, safety):
+    with lab.site.session() as db:
+        safety.ban(db, "a", "x", seconds=60, enforced=False)
+        assert not safety.banned(db, "a") and not safety.find(db, ["a"])["a"]["active"] and not safety.live(db)[0]["enforced"]
+        lab.site.stored["safety_ban"] = "watch"
+        safety.ban(db, "b", "x", seconds=60, enforced=True)
+        assert safety.banned(db, "b") and safety.find(db, ["b"])["b"]["active"]
+
+
+def test_watched_ones_do_not_make_it_longer(lab, safety):
+    with lab.site.session() as db:
+        for _ in range(3):
+            safety.ban(db, "a", "x", enforced=False)
+        assert safety.find(db, ["a"])["a"]["times"] == 0 and len(safety.live(db)) == 3
+        got = safety.ban(db, "a", "x")
+        assert abs(got["until"] - store.now_ms() - DAY / 24) < 60_000
+        assert [b["id"] for b in safety.live(db)] == [got["id"]]  # 只记录的由真的接着，不再单独列
+        assert [b["enforced"] for b in safety.past(db, ["a"])["a"]] == [False] * 3 + [True]

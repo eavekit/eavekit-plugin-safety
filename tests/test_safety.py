@@ -94,14 +94,14 @@ def test_three_strikes(lab, safety):
 
 
 def test_seen_before_can_still_be_banned(lab, safety):
-    """只记录时记过的来源，后来开了真封，照样封得住，而且只多一条。"""
+    """只记录时记过的来源，后来开了真封，照样封得住，只多一条，只记录的那条不再列出来。"""
     with lab.site.session() as db:
         for _ in range(3):
             safety.strike(db, "t", "x")
         lab.site.stored["safety_ban"] = "enforce"
         for _ in range(6):
             safety.strike(db, "t", "x")
-        assert safety.banned(db, "t") and len(safety.bans(db)) == 2
+        assert safety.banned(db, "t") and len(safety.bans(db)) == 1 and len(safety.past(db, ["t"])["t"]) == 2
 
 
 def test_wrong_key_does_not_start(lab):
