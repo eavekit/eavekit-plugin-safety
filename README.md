@@ -2,7 +2,7 @@
 
 # 安全防护
 
-[![版本](https://img.shields.io/badge/%E7%89%88%E6%9C%AC-0.1.9-blue)](https://github.com/eavekit/eavekit-plugin-safety/releases/latest)
+[![版本](https://img.shields.io/badge/%E7%89%88%E6%9C%AC-0.1.10-blue)](https://github.com/eavekit/eavekit-plugin-safety/releases/latest)
 [![测试](https://github.com/eavekit/eavekit-plugin-safety/actions/workflows/check.yml/badge.svg?event=pull_request)](https://github.com/eavekit/eavekit-plugin-safety/actions/workflows/check.yml)
 [![框架](https://img.shields.io/badge/%E6%A1%86%E6%9E%B6-%E2%89%A5%200.1.25-blue)](https://github.com/eavekit/eavekit/releases)
 [![Python](https://img.shields.io/badge/Python-%E2%89%A5%203.12-blue)](https://www.python.org/downloads/)
@@ -145,7 +145,7 @@ Safety(old_key.encode(), prefix="sunpane", actor=lambda user: "owner")
 
 ## 升级记录
 
-### 0.1.9
+### 0.1.10
 
 各版本的更新内容、升级方法和能否回退，见 [CHANGELOG.md](CHANGELOG.md)。
 
@@ -165,4 +165,4 @@ EAVEKIT_TEST_DB=postgresql+psycopg://用户:密码@127.0.0.1/空库 pytest
 
 ## 许可证
 
-未公开，暂无许可证。
+[Apache-2.0](LICENSE)
