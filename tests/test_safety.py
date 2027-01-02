@@ -4,11 +4,12 @@ from types import SimpleNamespace
 
 import pytest
 from conftest import KEY
-from eavekit import Kit, KitError, Refuse, check
+from eavekit import Kit, KitError, Refuse, check, testing
 from sqlalchemy import delete, insert, select, text, update
 from sqlalchemy.exc import DBAPIError
 
 from eavekit_safety import Safety, service, store
+from eavekit_safety.text import T
 from eavekit_safety.vault import Unreadable, Vault
 
 ME = SimpleNamespace(id=7)
@@ -213,3 +214,23 @@ def test_settings_are_checked(lab):
     for key, bad in (("safety_ban", "off"), ("safety_days", 0), ("safety_days", 10**9)):
         with pytest.raises(Refuse):
             lab.kit.clean_setting(key, bad)
+
+
+def test_in_english(tmp_path):
+    """可疑行为、封禁原因和日志存中文，英文另存，按看的人换。以前存的只有中文，照样显示。"""
+    with testing.lab(tmp_path, Safety(KEY)) as lab:
+        lab.site.languages = ("zh-CN", "en")
+        safety, why = lab.kit.service("safety"), T("much.ban")
+        with lab.site.session() as db:
+            for _ in range(3):
+                safety.strike(db, "a", why)
+            safety.ban(db, "b", "手滑", ME)
+            assert safety.find(db, ["a"])["a"]["reason"] == "封禁的 IP 段过多"
+            safety.change(db, safety.find(db, ["b"])["b"]["id"], ME, reason=why)
+            safety.audit(db, ME, "x", "", {"name": why, "n": 1})
+            db.commit()
+        web, en = lab.client("safety:read"), {"accept-language": "en"}
+        bans, log = web.get("/safety/bans", headers=en).json(), web.get("/safety/log", headers=en).json()["items"]
+        assert {b["reason"] for b in bans["items"]} == {"Too many banned IP ranges"} and bans["today"] == {"Too many banned IP ranges": 3}
+        assert log[0]["detail"] == {"name": "Too many banned IP ranges", "n": 1} and log[1]["detail"] == {"reason": "Too many banned IP ranges"}
+        assert web.get("/safety/bans").json()["today"] == {"封禁的 IP 段过多": 3} and web.get("/safety/log").json()["items"][2]["detail"]["reason"] == "手滑"

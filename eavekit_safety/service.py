@@ -9,6 +9,7 @@ from sqlalchemy import case, delete, func, insert, select, union_all, update
 from sunlatch.limits import RateLimiter, ban_seconds
 
 from .store import ban, cover, event, log, new_id, now_ms, trust, trust_cover
+from .text import T, again, told
 
 HOUR, DAY = 3_600_000, 86_400_000
 FOREVER = 253_402_214_400_000  # 永久封禁的到期时间写成 9999-12-31，旧版本也认得，清理时也不会删
@@ -16,8 +17,8 @@ MOST_COVERED = 262_144  # 还封着的 IP 段里最多一共这么多个来源�
 
 
 def _row(b: Any, real: bool, now: int) -> dict:
-    return {"id": b.id, "tag": b.ip_tag, "reason": b.reason, "created": b.created, "until": b.until, "forever": b.until >= FOREVER, "enforced": b.enforced, "lifted": b.lifted,
-            "active": not b.lifted and b.until > now and (b.enforced or not real)}
+    return {"id": b.id, "tag": b.ip_tag, "reason": again(b.reason, b.said), "created": b.created, "until": b.until, "forever": b.until >= FOREVER, "enforced": b.enforced,
+            "lifted": b.lifted, "active": not b.lifted and b.until > now and (b.enforced or not real)}
 
 
 class Safety:
@@ -29,6 +30,8 @@ class Safety:
         who = "system" if user is None else user if isinstance(user, str) else self.actor(user)
         target = target.replace("\0", "")[:300]  # 记不下不能连累正在做的事
         more = dict(detail) if isinstance(detail, Mapping) else {"text": detail} if detail else {}
+        if said := {k: words for k, v in more.items() if (words := told(v))}:  # 其他语言的写法，history 里接回去
+            more = {k: str(v) if k in said else v for k, v in more.items()} | {"_said": said}
         db.execute(insert(log).values(actor=who, action=action, target=target, detail=more))
 
     def limiter(self, limit: int, seconds: float) -> RateLimiter:
@@ -43,10 +46,10 @@ class Safety:
         return tag not in self.allow and db.execute(union_all(one, some)).first() is not None
 
     def strike(self, db, tag: str, kind: str, limit: int = 3) -> None:
-        """记一次可疑行为，一小时内到 limit 次就判定要封。"""
+        """记一次可疑行为，一小时内到 limit 次就判定要封。kind 可以是 T()，会连其他语言一起存。"""
         sql.lock(db, f"strike {tag}")  # 同一来源同时来好几个请求时，只封一次。SQLite 写的时候本来就排队
         now = now_ms()
-        db.execute(insert(event).values(at=now, kind=kind, ip_tag=tag))
+        db.execute(insert(event).values(at=now, kind=str(kind), said=told(kind), ip_tag=tag))
         if self.trusted(db, [tag]):
             return
         # 上次判定以后的才算。开着真封时，别的插件只记录的那些不算判定过；这里自己判定的（原因就是行为的种类）当时只记录也算，改成真封时不翻旧账
@@ -70,10 +73,10 @@ class Safety:
         if covers:
             sql.lock(db, "safety range")
             if len(covers) + self.covered(db) > MOST_COVERED:
-                raise ValueError("封禁的 IP 段过多")
+                raise ValueError(T("much.ban"))
         if real:
             db.execute(update(ban).where(*mine, ~ban.c.enforced, ban.c.until > now).values(until=now))
-        db.execute(insert(ban).values(id=new, ip_tag=tag, reason=reason[:100], created=now, **row))
+        db.execute(insert(ban).values(id=new, ip_tag=tag, reason=str(reason)[:100], said=told(reason), created=now, **row))
         for some in batched(sorted(covers), 5000):
             db.execute(insert(cover), [{"ip_tag": t, "ban": new} for t in some])
         more = ({"forever": True} if forever else {}) | ({"size": len(covers)} if covers else {})
@@ -88,14 +91,15 @@ class Safety:
         """改一条还没解除、没到期的封禁，不写的不动。seconds 从现在算起。enforce 是把只记录的那条改成按现在的处理方式来。改不到返回假。"""
         now, new = now_ms(), dict[str, Any]()
         if reason is not None:
-            new["reason"] = reason[:100]
+            new |= {"reason": str(reason)[:100], "said": told(reason)}
         if forever or seconds is not None:
             new["until"] = FOREVER if forever else now + seconds * 1000
         if enforce:
             new["enforced"] = self.enforce()
         done = bool(new) and db.execute(update(ban).where(ban.c.id == bid, ~ban.c.lifted, ban.c.until > now).values(**new)).rowcount > 0
         if done:
-            self.audit(db, user, "ban.change", bid, new | ({"forever": True} if forever else {}))
+            more = {k: v for k, v in new.items() if k != "said"} | ({} if reason is None else {"reason": reason})
+            self.audit(db, user, "ban.change", bid, more | ({"forever": True} if forever else {}))
         return done
 
     def lift(self, db, bid: str, user: Any) -> bool:
@@ -168,7 +172,7 @@ class Safety:
         if covers := set(covers):
             sql.lock(db, "safety range")
             if len(covers) + db.scalar(select(func.count()).select_from(trust_cover)) > MOST_COVERED:
-                raise ValueError("白名单的 IP 段过多")
+                raise ValueError(T("much.trust"))
             for some in batched(sorted(covers), 5000):
                 db.execute(insert(trust_cover), [{"ip_tag": t, "trust": tag} for t in some])
         self._free(db, tag)
@@ -192,16 +196,23 @@ class Safety:
 
     def today(self, db) -> dict[str, int]:
         """最近一天各种可疑行为的次数。"""
-        rows = db.execute(select(event.c.kind, func.count()).where(event.c.at > now_ms() - DAY).group_by(event.c.kind))
-        return {kind: number for kind, number in rows}
+        rows = db.execute(select(event.c.kind, func.count(), func.max(event.c.said)).where(event.c.at > now_ms() - DAY).group_by(event.c.kind))
+        return {again(kind, said): number for kind, number, said in rows}
 
     def bans(self, db) -> list[dict]:
         rows = db.execute(select(ban).where(~ban.c.lifted, ban.c.until > now_ms()).order_by(ban.c.created.desc()).limit(100))
-        return [{"id": b.id, "who": b.ip_tag[:6], "reason": b.reason, "until": b.until, "enforced": b.enforced, "forever": b.until >= FOREVER} for b in rows]
+        return [{"id": b.id, "who": b.ip_tag[:6], "reason": again(b.reason, b.said), "until": b.until, "enforced": b.enforced, "forever": b.until >= FOREVER} for b in rows]
 
     def history(self, db, before: int | None = None) -> list[dict]:
         query = select(log).order_by(log.c.id.desc()).limit(50)
-        return [dict(r) for r in db.execute(query.where(log.c.id < before) if before else query).mappings()]
+        return [{**r, "detail": self._words(r["detail"])} for r in db.execute(query.where(log.c.id < before) if before else query).mappings()]
+
+    @staticmethod
+    def _words(detail: Any) -> Any:
+        """把 audit 另存的其他语言接回去。"""
+        if not isinstance(detail, dict) or not isinstance(said := detail.get("_said"), dict):
+            return detail
+        return {k: again(v, said.get(k)) for k, v in detail.items() if k != "_said"}
 
 
 def sweep(db, days: int) -> None:

@@ -1,12 +1,12 @@
 [project]
 name = "eavekit-safety"
-version = "0.1.11+eave"  # 发版改这里、插件类里的 version、web/package.json、CHANGELOG.md 和 README.md 的升级记录，测试会核对
+version = "0.1.12+eave"  # 发版改这里、插件类里的 version、web/package.json、CHANGELOG.md 和 README.md 的升级记录，测试会核对
 description = "提供加密、限流、封禁和防篡改的操作日志"
 readme = "README.md"
 requires-python = ">=3.12"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
-dependencies = ["eavekit>=0.1.25,<0.2", "sunlatch>=1.0,<2", "cryptography>=42"]
+dependencies = ["eavekit>=0.1.32,<0.2", "sunlatch>=1.0,<2", "cryptography>=42"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "httpx>=0.27", "psycopg[binary]>=3.2", "pymysql[rsa]>=1.1"]
@@ -19,10 +19,10 @@ requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
-packages = ["eavekit_safety"]
+packages = ["eavekit_safety", "eavekit_safety.locales"]
 
 [tool.setuptools.package-data]
-eavekit_safety = ["icon.svg", "shots/*"]
+eavekit_safety = ["locales/*.json", "icon.svg", "shots/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
