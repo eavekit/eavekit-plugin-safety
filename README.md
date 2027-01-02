@@ -2,9 +2,9 @@
 
 # 安全防护
 
-[![版本](https://img.shields.io/badge/%E7%89%88%E6%9C%AC-0.1.11-blue)](https://github.com/eavekit/eavekit-plugin-safety/releases/latest)
+[![版本](https://img.shields.io/badge/%E7%89%88%E6%9C%AC-0.1.12-blue)](https://github.com/eavekit/eavekit-plugin-safety/releases/latest)
 [![测试](https://github.com/eavekit/eavekit-plugin-safety/actions/workflows/check.yml/badge.svg?event=pull_request)](https://github.com/eavekit/eavekit-plugin-safety/actions/workflows/check.yml)
-[![框架](https://img.shields.io/badge/%E6%A1%86%E6%9E%B6-%E2%89%A5%200.1.25-blue)](https://github.com/eavekit/eavekit/releases)
+[![框架](https://img.shields.io/badge/%E6%A1%86%E6%9E%B6-%E2%89%A5%200.1.32-blue)](https://github.com/eavekit/eavekit/releases)
 [![Python](https://img.shields.io/badge/Python-%E2%89%A5%203.12-blue)](https://www.python.org/downloads/)
 
 提供加密、限流、封禁和防篡改的操作日志。
@@ -15,12 +15,13 @@
 - 计算无法反查的指纹，邮箱和 IP 无需保存原文也可以查重和限频。
 - 限制请求频率；一小时内多次出现可疑行为时封禁，再次封禁的时间更长。默认仅记录，不执行封禁。
 - 记录操作日志，只能追加，数据库拒绝修改和删除。
+- 界面支持简体中文和英文。
 
 不支持：登录（使用登录插件）、防御流量攻击、按国家封禁。
 
 ## 安装和开关
 
-需要协议 0.1，支持 SQLite、PostgreSQL、MySQL 和 MariaDB。
+需要协议 0.1、框架 0.1.32，支持 SQLite、PostgreSQL、MySQL 和 MariaDB。
 
 ```bash
 pip install vendor/*.whl
@@ -98,7 +99,7 @@ Safety(old_key.encode(), prefix="sunpane", actor=lambda user: "owner")
     | `trusted(db, 来源们)` | 返回其中在白名单中的来源，包括参数 `allow` 中的地址 |
     | `trusts(db, 来源们)` | 同上，并返回各由白名单中的哪几条生效（0.1.11 起） |
 
-- `audit(db, user, 做什么, 对象="", 细节="", request=None)` 与框架的 `Host.audit` 写法相同。`user` 为空时记录为 `system`，传入文字时直接作为名称；细节也可以传入字典。`request` 不读取也不保存，避免记录 IP。
+- `audit(db, user, 做什么, 对象="", 细节="", request=None)` 与框架的 `Host.audit` 写法相同。`user` 为空时记录为 `system`，传入文字时直接作为名称；细节也可以传入字典。原因、可疑行为的种类和细节可以传入 `T()` 的文字，会连同其他语言一起保存，返回时带着（0.1.12 起）。`request` 不读取也不保存，避免记录 IP。
 - 限频和封禁的来源使用 `tag("ip", 地址)` 计算。同一用户的 IPv6 地址可能频繁变化，因此按 /64 合并；站点自行合并过的也可以使用，计算结果相同。
 - `limiter` 保存在内存中，重启后清零，多个进程分别计数。
 
@@ -148,7 +149,7 @@ Safety(old_key.encode(), prefix="sunpane", actor=lambda user: "owner")
 
 ## 升级记录
 
-### 0.1.11
+### 0.1.12
 
 各版本的更新内容、升级方法和能否回退，见 [CHANGELOG.md](CHANGELOG.md)。
 

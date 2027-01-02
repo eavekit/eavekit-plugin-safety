@@ -4,7 +4,7 @@ import time
 import uuid
 
 from eavekit import sql
-from sqlalchemy import JSON, BigInteger, Boolean, Column, Identity, Integer, MetaData, String, Table, text
+from sqlalchemy import JSON, BigInteger, Boolean, Column, Identity, Integer, MetaData, String, Table, Text, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.exc import DBAPIError
 
@@ -28,14 +28,15 @@ log = Table(
 event = Table(
     "security_event", meta,
     Column("id", String(32), primary_key=True, default=new_id), Column("at", BigInteger, nullable=False, index=True),
-    Column("kind", String(40), nullable=False), Column("ip_tag", String(32), nullable=False, index=True),
+    Column("kind", String(40), nullable=False), Column("said", Text),  # 其他语言的写法，见 text.py
+    Column("ip_tag", String(32), nullable=False, index=True),
 )
 # enforced 为假，表示判定该封，但那时开着“只记录”
 ban = Table(
     "ban", meta,
     Column("id", String(32), primary_key=True, default=new_id), Column("ip_tag", String(32), nullable=False, index=True), Column("reason", String(100), nullable=False),
     Column("enforced", Boolean, nullable=False), Column("created", BigInteger, nullable=False), Column("until", BigInteger, nullable=False),
-    Column("lifted", Boolean, nullable=False, default=False),
+    Column("lifted", Boolean, nullable=False, default=False), Column("said", Text),  # reason 的其他语言
 )
 # 封一段 IP 时，里面每个来源的指纹各一行，ban 里还是只有一条。这样站点照旧拿一个指纹来问就行
 cover = Table(
@@ -72,5 +73,6 @@ def append_only(db) -> None:
             db.execute(text(step))
     except DBAPIError as e:
         if sql.is_mysql(db) and e.orig and e.orig.args[:1] == (1419,):  # MySQL 记着二进制日志时，普通账号不能建触发器
-            raise RuntimeError("数据库账号没有创建触发器的权限，无法防止操作日志被修改。请用管理员账号执行这次升级，或者先在 MySQL 里打开 log_bin_trust_function_creators") from e
+            why = "数据库账号没有创建触发器的权限，无法防止操作日志被修改。请用管理员账号执行这次升级，或者先在 MySQL 里打开 log_bin_trust_function_creators"  # i18n: 启动时的报错
+            raise RuntimeError(why) from e
         raise

@@ -1,0 +1,13 @@
+{
+  "plugin.title": "安全防护",
+  "perm.read": "查看操作日志和封禁",
+  "perm.lift": "解除封禁",
+  "set.ban": "可疑来源处理方式",
+  "set.ban.help": "watch 仅记录，enforce 执行封禁。建议先仅记录一段时间，确认没有误判",
+  "set.days": "记录保留天数",
+  "unit.days": "天",
+  "task.sweep": "清理可疑访问记录和过期封禁",
+  "no.ban": "封禁记录不存在",
+  "much.ban": "封禁的 IP 段过多",
+  "much.trust": "白名单的 IP 段过多"
+}

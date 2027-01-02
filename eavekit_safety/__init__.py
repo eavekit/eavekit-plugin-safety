@@ -3,12 +3,13 @@
 from collections.abc import Callable, Iterable
 from typing import Any
 
-from eavekit import KitError, Migration, Permission, Plugin, Refuse, Setting, Task
+from eavekit import KitError, Migration, Permission, Plugin, Refuse, Setting, Task, i18n
 from fastapi import APIRouter, Path, Query, Request
 from sqlalchemy import insert, select
 from sqlalchemy.exc import IntegrityError
 
 from . import service, store
+from .text import T
 from .vault import Unreadable, Vault
 
 
@@ -24,18 +25,18 @@ class Safety(Plugin):
     title = "安全防护"
     tags = ("安全", "后台")
     protocol = "0.1"
-    version = "0.1.11"
+    version = "0.1.12"
     project = "eavekit/eavekit-plugin-safety"
     essential = True
     metadata = store.meta
     migrations = (Migration("append_only", store.append_only, new_site=True),)
     provides = ("vault", "safety")
-    permissions = (Permission("safety:read", "查看操作日志和封禁", "安全防护"), Permission("safety:lift", "解除封禁", "安全防护"))
+    permissions = (Permission("safety:read", T("perm.read"), T("plugin.title")), Permission("safety:lift", T("perm.lift"), T("plugin.title")))
     settings = (
-        Setting("safety_ban", "可疑来源处理方式", "watch", "watch 仅记录，enforce 执行封禁。建议先仅记录一段时间，确认没有误判", choices=("watch", "enforce"), careful=("watch",)),
-        Setting("safety_days", "记录保留天数", 30, unit="天", least=1, most=365),
+        Setting("safety_ban", T("set.ban"), "watch", T("set.ban.help"), choices=("watch", "enforce"), careful=("watch",)),
+        Setting("safety_days", T("set.days"), 30, unit=T("unit.days"), least=1, most=365),
     )
-    tasks = (Task("清理可疑访问记录和过期封禁", "sweep", 1440),)
+    tasks = (Task("清理可疑访问记录和过期封禁", "sweep", 1440, title=T("task.sweep")),)
 
     def __init__(self, key: str | bytes | Callable[[], str | bytes] = "", *, old: Iterable[str | bytes] = (), prefix: str = "eavekit", allow: Iterable[str] = (),
                  actor: Callable[[Any], str] = lambda user: str(user.id)):
@@ -79,18 +80,19 @@ class Safety(Plugin):
 
         @api.get("/log")
         def log(before: int | None = Query(None, ge=1, lt=2**63), me=host.user("safety:read"), db=host.db()):
-            return {"items": self.safety.history(db, before)}
+            return i18n.local({"items": self.safety.history(db, before)})
 
         @api.get("/bans")
         def bans(me=host.user("safety:read"), db=host.db()):
-            return {"items": self.safety.bans(db), "today": self.safety.today(db), "enforce": self.safety.enforce()}
+            today = {i18n.local(kind): n for kind, n in self.safety.today(db).items()}
+            return i18n.local({"items": self.safety.bans(db), "today": today, "enforce": self.safety.enforce()})
 
         @api.post("/bans/{ban}/lift")
         def lift(request: Request, ban: str = Path(pattern=r"^\w{1,32}$"), me=host.user("safety:lift"), db=host.db()):
             if "step_up" in host.capabilities:
-                host.step_up(db, request, me, "解除封禁")
+                host.step_up(db, request, me, T("perm.lift"))
             if not self.safety.lift(db, ban, me):
-                raise Refuse("封禁记录不存在", 404)
+                raise Refuse(T("no.ban"), 404)
             db.commit()
             return {"ok": True}
 

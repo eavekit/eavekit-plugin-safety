@@ -1,0 +1,13 @@
+{
+  "plugin.title": "Safeguards",
+  "perm.read": "View the audit log and bans",
+  "perm.lift": "Lift bans",
+  "set.ban": "Suspicious sources",
+  "set.ban.help": "watch only logs them, enforce bans them. Start with watch for a while to make sure nobody is flagged by mistake",
+  "set.days": "Keep records for",
+  "unit.days": "days",
+  "task.sweep": "Clean up suspicious activity records and expired bans",
+  "no.ban": "Ban not found",
+  "much.ban": "Too many banned IP ranges",
+  "much.trust": "Too many IP ranges on the allowlist"
+}
