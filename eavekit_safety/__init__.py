@@ -25,7 +25,7 @@ class Safety(Plugin):
     title = "安全防护"
     tags = ("安全", "后台")
     protocol = "0.1"
-    version = "0.1.12"
+    version = "0.1.13"
     project = "eavekit/eavekit-plugin-safety"
     essential = True
     metadata = store.meta
@@ -33,7 +33,8 @@ class Safety(Plugin):
     provides = ("vault", "safety")
     permissions = (Permission("safety:read", T("perm.read"), T("plugin.title")), Permission("safety:lift", T("perm.lift"), T("plugin.title")))
     settings = (
-        Setting("safety_ban", T("set.ban"), "watch", T("set.ban.help"), choices=("watch", "enforce"), careful=("watch",)),
+        Setting("safety_ban", T("set.ban"), "watch", T("set.ban.help"), choices=("watch", "enforce"), careful=("watch",),
+                labels={"watch": T("ban.watch"), "enforce": T("ban.enforce")}),
         Setting("safety_days", T("set.days"), 30, unit=T("unit.days"), least=1, most=365),
     )
     tasks = (Task("清理可疑访问记录和过期封禁", "sweep", 1440, title=T("task.sweep")),)
@@ -48,7 +49,7 @@ class Safety(Plugin):
         try:
             vault = Vault(key, self.old, self.prefix)
         except ValueError as error:
-            raise KitError(f"安全防护：{error}。生成方法见说明文档的“安装和开关”") from None
+            raise KitError(T("start.key", why=error.args[0])) from None
         self.safety = service.Safety({vault.tag("ip", ip) for ip in self.allow}, lambda: kit.host.setting("safety_ban") == "enforce", self.actor)
         kit.provide("vault", vault)
         kit.provide("safety", self.safety)
@@ -66,7 +67,7 @@ class Safety(Plugin):
                     db.execute(insert(proof).values(id=1, sealed=vault.seal("safety.proof", "ok")))
                 db.commit()
             except Unreadable:
-                raise KitError("安全防护：主密钥或 prefix 与之前不一致，无法解密已有内容。请换回原来的密钥；如需更换，请将旧密钥写入 old") from None
+                raise KitError(T("start.other")) from None
             except IntegrityError:  # 另一个进程刚写了
                 pass
 

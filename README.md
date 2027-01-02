@@ -2,9 +2,11 @@
 
 # 安全防护
 
-[![版本](https://img.shields.io/badge/%E7%89%88%E6%9C%AC-0.1.12-blue)](https://github.com/eavekit/eavekit-plugin-safety/releases/latest)
+简体中文 | [English](README.en.md)
+
+[![版本](https://img.shields.io/badge/%E7%89%88%E6%9C%AC-0.1.13-blue)](https://github.com/eavekit/eavekit-plugin-safety/releases/latest)
 [![测试](https://github.com/eavekit/eavekit-plugin-safety/actions/workflows/check.yml/badge.svg?event=pull_request)](https://github.com/eavekit/eavekit-plugin-safety/actions/workflows/check.yml)
-[![框架](https://img.shields.io/badge/%E6%A1%86%E6%9E%B6-%E2%89%A5%200.1.32-blue)](https://github.com/eavekit/eavekit/releases)
+[![框架](https://img.shields.io/badge/%E6%A1%86%E6%9E%B6-%E2%89%A5%200.1.33-blue)](https://github.com/eavekit/eavekit/releases)
 [![Python](https://img.shields.io/badge/Python-%E2%89%A5%203.12-blue)](https://www.python.org/downloads/)
 
 提供加密、限流、封禁和防篡改的操作日志。
@@ -21,7 +23,7 @@
 
 ## 安装和开关
 
-需要协议 0.1、框架 0.1.32，支持 SQLite、PostgreSQL、MySQL 和 MariaDB。
+需要协议 0.1、框架 0.1.33，支持 SQLite、PostgreSQL、MySQL 和 MariaDB。
 
 ```bash
 pip install vendor/*.whl
@@ -149,7 +151,7 @@ Safety(old_key.encode(), prefix="sunpane", actor=lambda user: "owner")
 
 ## 升级记录
 
-### 0.1.12
+### 0.1.13
 
 各版本的更新内容、升级方法和能否回退，见 [CHANGELOG.md](CHANGELOG.md)。
 

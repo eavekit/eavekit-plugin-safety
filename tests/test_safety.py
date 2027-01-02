@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 import pytest
 from conftest import KEY
-from eavekit import Kit, KitError, Refuse, check, testing
+from eavekit import Kit, KitError, Refuse, check, i18n, testing
 from sqlalchemy import delete, insert, select, text, update
 from sqlalchemy.exc import DBAPIError
 
@@ -214,6 +214,15 @@ def test_settings_are_checked(lab):
     for key, bad in (("safety_ban", "off"), ("safety_days", 0), ("safety_days", 10**9)):
         with pytest.raises(Refuse):
             lab.kit.clean_setting(key, bad)
+
+
+def test_start_failure_in_english(tmp_path):
+    """起不来的原因也有英文，里面不带密钥。"""
+    for key, why in ((b"short", "too short"), ("not-a-key", "isn't valid")):
+        with pytest.raises(KitError) as e:
+            Kit(testing.Site(tmp_path), [Safety(key)])
+        said = i18n.local(e.value.why, "en")
+        assert str(e.value).startswith("安全防护：主密钥") and said.startswith("Safeguards: the master key") and why in said and "not-a-key" not in said
 
 
 def test_in_english(tmp_path):
