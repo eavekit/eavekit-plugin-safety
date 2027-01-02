@@ -228,9 +228,14 @@ def test_in_english(tmp_path):
             assert safety.find(db, ["a"])["a"]["reason"] == "封禁的 IP 段过多"
             safety.change(db, safety.find(db, ["b"])["b"]["id"], ME, reason=why)
             safety.audit(db, ME, "x", "", {"name": why, "n": 1})
+            safety.audit(db, ME, why, why, why)
+            safety.audit(db, ME, why)
             db.commit()
         web, en = lab.client("safety:read"), {"accept-language": "en"}
         bans, log = web.get("/safety/bans", headers=en).json(), web.get("/safety/log", headers=en).json()["items"]
         assert {b["reason"] for b in bans["items"]} == {"Too many banned IP ranges"} and bans["today"] == {"Too many banned IP ranges": 3}
+        line = lambda x: (x["action"], x["target"], x["detail"])
+        assert line(log[0]) == ("Too many banned IP ranges", "", {}) and line(log[1]) == (*["Too many banned IP ranges"] * 2, {"text": "Too many banned IP ranges"})
+        log = log[2:]
         assert log[0]["detail"] == {"name": "Too many banned IP ranges", "n": 1} and log[1]["detail"] == {"reason": "Too many banned IP ranges"}
-        assert web.get("/safety/bans").json()["today"] == {"封禁的 IP 段过多": 3} and web.get("/safety/log").json()["items"][2]["detail"]["reason"] == "手滑"
+        assert web.get("/safety/bans").json()["today"] == {"封禁的 IP 段过多": 3} and web.get("/safety/log").json()["items"][4]["detail"]["reason"] == "手滑"

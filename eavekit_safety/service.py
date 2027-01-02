@@ -26,13 +26,15 @@ class Safety:
         self.allow, self.enforce, self.actor = allow, enforce, actor
 
     def audit(self, db, user: Any, action: str, target: str = "", detail: str | Mapping[str, Any] = "", request: Any = None) -> None:
-        """和框架的 Host.audit 一样的写法。user 不写是系统自己做的，写文字就直接当名字。request 只为写法一致，不看也不存，免得记下 IP。"""
+        """和框架的 Host.audit 一样的写法。user 不写是系统自己做的，写文字就直接当名字。request 只为写法一致，不看也不存，免得记下 IP。
+        action、target 和 detail 里的文字可以是 T()，会连其他语言一起存。"""
         who = "system" if user is None else user if isinstance(user, str) else self.actor(user)
+        names = {"/action": action, "/target": target}  # 前面有斜杠，不会和 detail 里的重名
         target = target.replace("\0", "")[:300]  # 记不下不能连累正在做的事
         more = dict(detail) if isinstance(detail, Mapping) else {"text": detail} if detail else {}
-        if said := {k: words for k, v in more.items() if (words := told(v))}:  # 其他语言的写法，history 里接回去
+        if said := {k: words for k, v in (more | names).items() if (words := told(v))}:  # 其他语言的写法，history 里接回去
             more = {k: str(v) if k in said else v for k, v in more.items()} | {"_said": said}
-        db.execute(insert(log).values(actor=who, action=action, target=target, detail=more))
+        db.execute(insert(log).values(actor=who, action=str(action), target=target, detail=more))
 
     def limiter(self, limit: int, seconds: float) -> RateLimiter:
         """记在内存里，重启就清零。每个进程各记各的。"""
@@ -205,14 +207,16 @@ class Safety:
 
     def history(self, db, before: int | None = None) -> list[dict]:
         query = select(log).order_by(log.c.id.desc()).limit(50)
-        return [{**r, "detail": self._words(r["detail"])} for r in db.execute(query.where(log.c.id < before) if before else query).mappings()]
+        return [self._words(dict(r)) for r in db.execute(query.where(log.c.id < before) if before else query).mappings()]
 
     @staticmethod
-    def _words(detail: Any) -> Any:
+    def _words(row: dict) -> dict:
         """把 audit 另存的其他语言接回去。"""
+        detail = row["detail"]
         if not isinstance(detail, dict) or not isinstance(said := detail.get("_said"), dict):
-            return detail
-        return {k: again(v, said.get(k)) for k, v in detail.items() if k != "_said"}
+            return row
+        names = {k: again(row[k], said.get(f"/{k}")) for k in ("action", "target")}
+        return row | names | {"detail": {k: again(v, said.get(k)) for k, v in detail.items() if k != "_said"}}
 
 
 def sweep(db, days: int) -> None:
