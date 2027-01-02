@@ -1,0 +1,6 @@
+# 文本文件统一用 LF 换行，打包出来的文件才和其他插件一致
+* text=auto eol=lf
+*.whl binary
+*.tgz binary
+*.webp binary
+*.woff2 binary
