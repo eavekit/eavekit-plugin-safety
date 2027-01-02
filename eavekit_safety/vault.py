@@ -10,6 +10,8 @@ from collections.abc import Iterable
 from cryptography.fernet import Fernet, InvalidToken, MultiFernet
 from sunlatch.limits import source_key
 
+from .text import T
+
 log = logging.getLogger("eavekit.safety")
 
 
@@ -21,14 +23,14 @@ def read_key(key: str | bytes) -> bytes:
     """文字是 32 字节的 base64，两种字母表都认；老站点的密钥不是这种写法，就直接给字节，原样用。"""
     if isinstance(key, bytes):
         if len(key) < 32:
-            raise ValueError("主密钥过短，至少 32 字节")  # i18n: 启动时的报错
+            raise ValueError(T("start.short"))
         return key
     try:
         raw = base64.b64decode(key.strip().replace("-", "+").replace("_", "/"), validate=True)
     except (binascii.Error, ValueError):  # 原来的报错会带着内容，不接着往外抛
         raw = b""
     if len(raw) != 32:
-        raise ValueError("主密钥格式错误，应为 32 字节的 base64 文字，共 44 个字符")  # i18n: 启动时的报错
+        raise ValueError(T("start.form"))
     return raw
 
 

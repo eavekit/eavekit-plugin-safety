@@ -5,11 +5,12 @@ from itertools import batched
 from typing import Any
 
 from eavekit import sql
+from eavekit.i18n import again, told
 from sqlalchemy import case, delete, func, insert, select, union_all, update
 from sunlatch.limits import RateLimiter, ban_seconds
 
 from .store import ban, cover, event, log, new_id, now_ms, trust, trust_cover
-from .text import T, again, told
+from .text import T
 
 HOUR, DAY = 3_600_000, 86_400_000
 FOREVER = 253_402_214_400_000  # 永久封禁的到期时间写成 9999-12-31，旧版本也认得，清理时也不会删
