@@ -22,7 +22,7 @@ def told(text: str) -> str | None:
     """这句话的其他语言。只有中文的是空。"""
     if not isinstance(text, i18n.Text):
         return None
-    have = text.words if isinstance(text, Words) else text.catalog
+    have = text.words if hasattr(text, "words") else text.catalog
     other = {k: said for k in have if k != i18n.SOURCE and (said := text.to(k)) != text}
     return json.dumps(other, ensure_ascii=False, sort_keys=True) if other else None
 
